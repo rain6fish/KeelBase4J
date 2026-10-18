@@ -94,6 +94,14 @@ jobs:
           # note in ci.yml.
           #
           # 与 ci.yml 里那个 pin 于 2026-10-12 再次一同抬起（v1.8.0，它带着 v2 registry）。见 ci.yml 那处。
+          #
+          # Raised with the same pin to v1.12.0 on 2026-10-18 (release 0.1.8): evidence-package v6,
+          # side-effect-revoke v5, and the object-shaped summary in confirmation-request v4 /
+          # sse-event v3. See the note in ci.yml.
+          #
+          # 与 ci.yml 里那个 pin 于 2026-10-18 再次一同抬到 v1.12.0（0.1.8 发版）：evidence-package
+          # v6、side-effect-revoke v5，以及 `confirmation-request` v4 / `sse-event` v3 里对象形状的
+          # `summary`。见 ci.yml 那处。
           ref: v1.12.0
           path: contract-repo
 

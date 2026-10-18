@@ -95,6 +95,19 @@ jobs:
           # 2026-10-12 再抬到 v1.8.0：它带着 `wire-schema-registry-v2.json`，而本仓现在读的就是它
           # （ADR-0007 §3 的 `Q10`）。pin 用的是**版本**，这本身也就是那份文件**能被 vendor 进来**的原因
           # —— 快照取自一个版本，从不取自 `main`。
+          #
+          # Raised to v1.12.0 on 2026-10-18 with the 0.1.8 release: v1.10.0 added `evidence-package` v6
+          # (`format /4` with a required `coverage`), v1.11.0 added `userId` to `side-effect-revoke` v5,
+          # and v1.12.0 declared `summary` as the object the server has always sent
+          # (`confirmation-request` v4, `sse-event` v3). The snapshot already carried all three, so the
+          # v1.8.0 pin made this gate red on files it had no way to know about — the same failure the
+          # raise from v1.1.0 fixed, in the opposite direction.
+          #
+          # 2026-10-18 随 0.1.8 发版抬到 v1.12.0：v1.10.0 加了 `evidence-package` v6（`format /4`，
+          # `coverage` 必填），v1.11.0 给 `side-effect-revoke` v5 加了 `userId`，v1.12.0 把 `summary`
+          # 声明为服务端一直实际下发的对象（`confirmation-request` v4、`sse-event` v3）。快照早已带着
+          # 这三样，于是 v1.8.0 的 pin 让这道闸对着它无从知道的新文件报红 —— 与 v1.1.0 那次抬起所修的
+          # **是同一种失败，只是方向相反**。
           ref: v1.12.0
           path: contract-repo
       # Scenario packs are not part of the contract, so they are still taken from where they live.
