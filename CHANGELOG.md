@@ -22,13 +22,6 @@ Each version is written in two blocks — English first, then Chinese — marked
   `{"adminOnly": true}` for it and `null` for a tool that declares nothing, rather than inventing a
   permission the tool never declared.
 
-- **The coverage statement and `executionId` are first published here.** `v0.1.10` was tagged in this
-  repository but never pushed to either remote or published (the latest version on Maven Central is
-  `0.1.9`), so this is the first release that carries `GET /audit/coverage` — the host's own coverage
-  statement, gated by `read` on `AuditLog` — and `executionId` on both read projections, with the
-  vendored snapshot pinned to contract `v1.14.0`. Their full descriptions remain under the 0.1.10
-  entry.
-
 ### Changed
 
 - **A confirmed write keeps its `authorization_basis`.** The executed row of a write that arrived
@@ -47,11 +40,6 @@ Each version is written in two blocks — English first, then Chinese — marked
 - **`permissions.adminOnly` —— 工具可以声明自己只服务管理员。** 该声明是选择加入的，默认 `false`。
   非管理员调用这类工具时，会在闸门、在任何确认行出现之前被拒，理由是冻结的 `admin_only` 检查项；
   工具清单对它报 `{"adminOnly": true}`，对什么都没声明的工具报 `null`，而不是凭空编一项它从未声明的权限。
-
-- **覆盖声明与 `executionId` 在本版首次发布。** `v0.1.10` 只在本仓打了 tag，两个远端都没推、
-  也没有发布（Maven Central 上最新是 `0.1.9`），故本版是第一个携带 `GET /audit/coverage`（宿主自己的
-  覆盖声明，由 `AuditLog` 上的 `read` 把关）与两个读投影上的 `executionId` 的发布，vendored 快照钉在
-  契约 `v1.14.0`。它们的完整说明仍在 0.1.10 条目下。
 
 ### 变更
 
