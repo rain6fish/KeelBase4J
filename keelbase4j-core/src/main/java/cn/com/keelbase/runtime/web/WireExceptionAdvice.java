@@ -60,8 +60,14 @@ public class WireExceptionAdvice {
      *
      * <p>{@code deniedBy} may be absent — the row gate denies a row the rules allowed, and the frozen
      * {@code permission-decision} defines no basis for that. When it is absent the {@code explanation}
-     * is omitted rather than sent empty, so the frontend reads "no basis claimed" instead of a basis
-     * it would then act on.
+     * still names the subject and action, and simply carries no {@code deniedBy}: a caller reads "this
+     * action on this subject was refused" without being handed a basis to act on that the contract does
+     * not have. The object itself is omitted only when there is nothing to name at all.
+     *
+     * <p>`deniedBy` 可能缺席 —— 行闸拒绝的是一行**规则本已放行**的数据，而冻结的 `permission-decision` 对它
+     * 没有定义任何依据。缺席时 `explanation` **仍然**点名 subject 与 action，只是不带 `deniedBy`：调用方读到的
+     * 是「这个动作在这个主体上被拒」，而不会被交给一个契约根本没有的依据去据以行动。只有当**完全无话可点**时，
+     * 这个对象才整体省掉。
      */
     @ExceptionHandler(RuleDeniedException.class)
     public ResponseEntity<Map<String, Object>> ruleDenied(RuleDeniedException denied) {

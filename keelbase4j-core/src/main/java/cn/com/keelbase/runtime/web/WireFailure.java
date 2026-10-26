@@ -107,11 +107,26 @@ final class WireFailure {
      * and inventing one would be this runtime minting contract vocabulary (see
      * {@code OwnershipGuard}).
      *
+     * <p><b>The explanation is emitted whenever there is something to say, not only when a basis is
+     * claimed.</b> It used to hang off {@code deniedBy != null}, so a row denial — the one this method
+     * can name most precisely, because the guard has just asked about a subject and an action — carried
+     * no {@code explanation} at all, and {@code subject} / {@code action} were dropped one frame after
+     * being computed. The frozen {@code error-body} types {@code explanation} as {@code object | string}
+     * with nothing inside it, so naming the subject and action there is inside the contract; what
+     * {@code deniedBy} must not do is claim a basis that does not exist, and it is omitted rather than
+     * filled with a word the frozen set does not have.
+     *
      * <p>规则或行拒绝的 403 指引，带上被拒绝的动作与主体。
      *
      * <p>只被告知「forbidden」的调用方分不清：是自己对这个主体缺这个动作，还是这一行不在自己的数据范围内。
      * 守卫两样都知道，故拒绝点名它们。行闸仍然**不声称** `deniedBy`：冻结的集合里没有它的依据，编一个
      * 就是本运行时在铸造契约词表（见 `OwnershipGuard`）。
+     *
+     * <p><b>`explanation` 只要有话可说就发，不是只有声称了依据才发。</b> 它原先挂在 `deniedBy != null`
+     * 上，于是行拒绝 —— 恰恰是本方法能点得最准的那一种，因为守卫刚问过 subject 与 action —— **一条
+     * `explanation` 都没有**，`subject` / `action` 算出来之后隔一帧就被丢掉。冻结的 `error-body` 把
+     * `explanation` 定为 `object | string`、内部无任何约束，故在那里点名 subject 与 action 是契约**之内**的
+     * 事；`deniedBy` 不能做的是声称一个并不存在的依据 —— 它是**被省略**，而不是被填上一个冻结集合里没有的词。
      */
     static Map<String, Object> ruleDeniedGuidance(String reason, String deniedBy, String subject,
                                                   String action, String nextStep) {
@@ -121,9 +136,17 @@ final class WireFailure {
         extra.put("impact", "本次请求被授权链拒绝，未执行任何工具，也未产生任何写操作");
         Object fallback = guidanceFor(HttpStatus.FORBIDDEN).get("nextStep");
         extra.put("nextStep", nextStep != null ? nextStep : fallback);
-        if (deniedBy != null) {
+        // Anything worth naming gets an explanation: a claimed basis, or the subject and action that
+        // were refused. `deniedBy` goes first only when there is one, so a rule denial keeps the shape
+        // it has always had and a row denial differs by exactly the key it cannot claim.
+        //
+        // 只要有值得点名的东西就给一条 explanation：声称了的依据，或拒掉的 subject / action。`deniedBy` 只在
+        // 有的时候才放第一个，于是一条规则拒绝保持它一直以来的形状，而行拒绝只差它无法声称的那一个键。
+        if (deniedBy != null || subject != null || action != null) {
             Map<String, Object> explanation = new LinkedHashMap<>();
-            explanation.put("deniedBy", deniedBy);
+            if (deniedBy != null) {
+                explanation.put("deniedBy", deniedBy);
+            }
             explanation.put("reason", reason);
             if (subject != null) {
                 explanation.put("subject", subject);
