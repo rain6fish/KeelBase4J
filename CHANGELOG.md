@@ -10,6 +10,71 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
+## [0.1.14] - 2026-10-28
+
+**English**
+
+### Fixed
+
+- **The keyserver step fails in minutes, not after six hours.** On 2026-10-26 the `v0.1.13` publish sat in
+  `gpg --send-keys` until GitHub's six-hour cap cancelled it — `keyserver.ubuntu.com` had stopped answering,
+  and `pgp.mit.edu`, the step's `|| true` fallback, never answers at all. The send is now
+  `scripts/publish-signing-key.sh`: each attempt carries an outer `timeout(1)`, dirmngr is killed between
+  attempts so a stuck connection cannot queue the next one behind it, and a second keyserver Central reads
+  (`keys.openpgp.org`) is tried before giving up. If no server takes the key and it is not retrievable
+  anywhere, the step stops with the next step spelled out rather than deploying signatures Central cannot
+  verify. The step is capped at ten minutes, the job at sixty.
+
+- **The local-debug demo runs the bootable jar, not the javadoc one.** The release profile writes
+  `-javadoc.jar` and `-sources.jar` beside the bootable jar, and their names sort first, so the demo handed
+  `java -jar` a jar with no `Main-Class` and the gate went red on a tree whose code was fine. It now takes the
+  newest jar that is neither a classifier nor an `.original` leftover.
+
+### Changed
+
+- **The release gate exercises the keyserver bound.** Two new `Release` checks: the script's own `--self-test`
+  drives a deliberately hanging fake gpg through four scenarios, and `release.yml` is checked to still call
+  the script with no bare `gpg --send-keys` left anywhere — a script nobody calls protects nothing, and the
+  self-test would stay green while the pipeline went unbounded again.
+
+- **Release notes are checked against the tag's commits.** `CLAUDE.md` now requires comparing
+  `git log --oneline <previous tag>..HEAD` with the tag body and that version's `CHANGELOG.md` entry before a
+  `v*` tag is cut: `0.1.11` shipped the execution↔trace linking and its notes omitted it, and a published tag
+  cannot be re-cut. The `0.1.11` post-release note now says the tag object `1b038a2` points at commit
+  `ffea517`, so it no longer reads like a commit range.
+
+- **The version is `0.1.14`.** All eight poms move from `0.1.13` to `0.1.14`; the published set is unchanged:
+  the parent pom, `keelbase4j-protocol`, `keelbase4j-core` and `keelbase4j-springai`.
+
+**中文**
+
+### 修复
+
+- **公钥上传几分钟内失败，不再挂六小时。** 2026-10-26 那次 `v0.1.13` 发布，作业卡在 `gpg --send-keys` 里直到
+  GitHub 六小时上限把它取消——`keyserver.ubuntu.com` 已不应答，而这一步用 `|| true` 兜底的 `pgp.mit.edu`
+  从来就不应答。现在发送交给 `scripts/publish-signing-key.sh`：每次尝试外面套一层 `timeout(1)`，两次尝试
+  之间杀掉 dirmngr，免得一条卡住的连接把下一次尝试排在它后面；再试一台 Central 也读的 keyserver
+  （`keys.openpgp.org`）才放弃。如果哪台都不收、而哪台也查不到这把钥匙，这一步就停下并把下一步写清楚，而不是
+  把一批 Central 验不了签名的构件发上去。这一步封顶十分钟，作业封顶六十分钟。
+
+- **本地调试 demo 跑的是可执行 jar，不是 javadoc 包。** 发布档会在可执行 jar 旁边写出 `-javadoc.jar` 与
+  `-sources.jar`，它们的名字排在前面，于是 demo 把一个没有 `Main-Class` 的包交给 `java -jar`，门禁在一棵
+  代码没问题的树上判红。现在改为取最新的、既不是分类器包、也不是 `.original` 残留的那一个。
+
+### 变更
+
+- **发布门禁真的跑一遍公钥上传的界。** 新增两条 `Release` 检查：脚本自己的 `--self-test` 用一个故意挂起的
+  假 gpg 走四个场景；再核对 `release.yml` 是否仍调用这个脚本、且哪里都没有裸的 `gpg --send-keys`——没人
+  调用的脚本什么也保护不了，自检会照样绿而流水线重新无界。
+
+- **发布说明对照 tag 实际包含的提交。** `CLAUDE.md` 现在要求在打 `v*` tag 之前，把
+  `git log --oneline <上一 tag>..HEAD` 与该版本 tag 正文、`CHANGELOG.md` 条目逐条比对：`0.1.11` 就带着
+  execution↔trace 关联而说明里没有它，而已发布的 tag 重打不了。`0.1.11` 的发布后补记也改为「tag 对象
+  `1b038a2` 指向提交 `ffea517`」，不再读起来像一个提交区间。
+
+- **版本为 `0.1.14`。** 八个 pom 由 `0.1.13` 落到 `0.1.14`；发布集合不变：父 pom、`keelbase4j-protocol`、
+  `keelbase4j-core` 与 `keelbase4j-springai`。
+
 ## [0.1.13] - 2026-10-26
 
 **English**
