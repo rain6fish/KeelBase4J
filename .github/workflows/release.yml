@@ -29,6 +29,20 @@ permissions:
   contents: read
   actions: read
 
+# The same Maven Central rate-limit budget as ci.yml, and it matters more here: a tag cannot be re-cut,
+# so a 429 on one artifact — the suite resolves the surefire provider at test time, and this job's own
+# repository is cold on a fresh runner — has to be waited out rather than turned into a failed release.
+#
+# 与 ci.yml 相同的 Maven Central 限流预算，而这里更要紧：tag 重打不了，所以某个构件上的 429 —— 测试套件
+# 在跑测试时才解析 surefire provider，而干净 runner 上这个作业自己的仓库是冷的 —— 必须等过去，而不是变成
+# 一次失败的发布。
+env:
+  MAVEN_ARGS: >-
+    -ntp
+    -Daether.connector.http.retryHandler.count=6
+    -Daether.connector.http.retryHandler.interval=10000
+    -Daether.connector.http.retryHandler.serviceUnavailable=429,503
+
 jobs:
   publish:
     name: Publish to Maven Central

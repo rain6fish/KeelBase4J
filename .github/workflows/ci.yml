@@ -83,6 +83,28 @@
 #      它们背后的历史，那里规矩尚未生效。
 name: CI
 
+# Maven Central rate-limits by egress address, and runners share addresses: run 46214211660 was reddened
+# by one 429 on `surefire-junit-platform`, an artifact the restored cache did not carry — the resolver
+# said `(absent)` — because it is resolved at test time and the cache is written once per key by
+# whichever Maven job gets there first, while the quickest one builds with `-DskipTests`. The stock
+# budget is four attempts 5/10/15 s apart, or the `Retry-After` the server names; a throttle that
+# outlasts half a minute is then reported as a failed build. These settings widen only the patience, and
+# only for 429/503: seven attempts, 10 s × attempt apart, each wait still under the resolver's 300 s cap.
+# A failing test is unaffected — it is red on the first run.
+#
+# Maven Central 按出口地址限流，而 runner 共用地址：run 46214211660 就是被 `surefire-junit-platform`
+# 上的一个 429 判红的 —— 它是恢复出来的缓存里没有的一件（resolver 自己说 `(absent)`），因为它在跑测试时
+# 才解析，而缓存每个键只写一次、由最先跑到那里的那个 Maven 作业写入，而这里最快的一个用 `-DskipTests`
+# 构建。默认预算是四次尝试、间隔 5/10/15 秒，或者服务器给出的 `Retry-After`；超过半分钟的限流就会被
+# 报成构建失败。下面只放宽耐心，且只对 429/503 生效：七次尝试、每次间隔 10 秒 × 第几次，单次等待仍受
+# resolver 的 300 秒上限约束。失败的测试不受影响 —— 它第一次就是红。
+env:
+  MAVEN_ARGS: >-
+    -ntp
+    -Daether.connector.http.retryHandler.count=6
+    -Daether.connector.http.retryHandler.interval=10000
+    -Daether.connector.http.retryHandler.serviceUnavailable=429,503
+
 on:
   push:
     branches: [main]
