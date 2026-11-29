@@ -258,11 +258,18 @@ jobs:
       # 这道闸对同一个提交的判决就取决于读那一刻兄弟仓的 `main` 在哪：一次从 `main` 同步出来的提交，
       # 只要 `main` 再动一次就会红；同一个 SHA 在下一次重新同步之后又变绿。两个工作流守的是同一份快照，
       # 故都钉同一个版本；抬它是一次显式改动，要与重新同步快照一起做，同上面那个契约 pin 的抬法。
+      #
+      # Raised to v1.5.0 on 2026-11-29. The tag it leaves, v1.2.0, now points at 53a5b6c, whose
+      # scenario tree is byte-identical to v1.5.0's (7afd7657…) — so this raise moves the name to the
+      # newest release and changes no corpus byte; the snapshot needed no re-sync.
+      #
+      # 2026-11-29 抬到 v1.5.0。它离开的那个 v1.2.0 现指向 53a5b6c，其场景树与 v1.5.0 的逐字节相同
+      # （7afd7657…）—— 故这次抬动只是把名字移到最新的发布上，不改动任何语料字节，快照也无需重新同步。
       - name: Check out the main repo's scenario packs
         uses: actions/checkout@v5
         with:
           repository: rain6fish/KeelBase
-          ref: v1.2.0
+          ref: v1.5.0
           path: main-repo
       - name: Vendored snapshot must match its sources
         run: scripts/sync-vectors.sh --check --contract contract-repo --main main-repo
