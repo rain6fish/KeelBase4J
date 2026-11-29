@@ -86,7 +86,15 @@ REL_WF="$ROOT/.github/workflows/release.yml"
 VECTORS_README="$DEST/README.md"
 
 CLEANUP_PATHS=()
+# Subshells inherit this EXIT trap. Only the shell that installed it may clean up: a command or
+# process substitution that exits mid-run must not delete the work files (or, under --bump, the
+# exported tag directory) out from under the caller.
+#
+# 子 shell 会继承这个 EXIT trap。只有安装它的那个 shell 可以清理：中途退出的命令替换或进程替换
+# 绝不能把工作文件（`--bump` 下还有导出的 tag 目录）从调用者脚下删掉。
+MAIN_PID=$BASHPID
 cleanup() {
+  [ "$BASHPID" = "$MAIN_PID" ] || return 0
   local p
   for p in "${CLEANUP_PATHS[@]+"${CLEANUP_PATHS[@]}"}"; do rm -rf "$p"; done
 }
@@ -286,7 +294,15 @@ else
 fi
 mkdir -p "$DEST"
 
-norm() { tr -d '\r' < "$1"; }
+# Work files for the comparison pass. The per-file comparison itself runs on builtins (see sync_one),
+# because on MSYS/Git Bash forking is what makes this script crawl; these two files only carry the
+# listing and the left side of a `diff`. On Linux the behaviour is identical.
+#
+# 比较阶段的工作文件。逐文件比较本身走内建命令（见 sync_one）——让脚本爬行的是 MSYS/Git Bash 的 fork；
+# 这两个文件只承载文件清单与 `diff` 的左半边。在 Linux 上行为相同。
+LIST_TMP="$(mktemp "${TMPDIR:-/tmp}/keelbase-list.XXXXXX")"
+NORM_TMP="$(mktemp "${TMPDIR:-/tmp}/keelbase-norm.XXXXXX")"
+CLEANUP_PATHS+=("$LIST_TMP" "$NORM_TMP")
 
 # The vendored set of one spec subdirectory, as paths relative to that subdirectory.
 list_files() { # $1 = spec subdir
@@ -308,48 +324,73 @@ list_files() { # $1 = spec subdir
 shopt -s nullglob
 same=0 changed=0 missing=0 extra=0
 
+# Read a whole file into a variable, bytes preserved apart from NUL (which JSON cannot carry). `read`
+# is a builtin, so this costs no process — and on MSYS/Git Bash forking, not I/O, is the expensive part.
+#
+# 把整个文件读进变量，除 NUL 外字节原样保留（JSON 不含裸 NUL）。`read` 是内建命令，不产生进程——
+# 而在 MSYS/Git Bash 上，昂贵的是 fork 而不是 I/O。
+read_file() { printf -v "$1" '%s' ''; IFS= read -r -d '' "$1" < "$2" || true; }
+
 sync_one() { # $1 = spec subdir
-  local sub="$1" rel src dst
+  local sub="$1" rel src dst src_root dest_root src_data dst_data
+
+  # Resolve the two roots once per subdirectory rather than once per file: the per-file `$( … )` would
+  # fork twice for every file.
+  #
+  # 两个根目录按子目录解析一次，而不是每个文件解析一次：原来的逐文件 `$( … )` 会为每个文件 fork 两次。
+  src_root="$(src_dir_for "$sub")"
+  case "$sub" in
+    protocol) dest_root="$DEST" ;;
+    *) dest_root="$DEST/$sub" ;;
+  esac
 
   # 1) everything upstream must be present here, byte-identical (after LF normalisation).
+  list_files "$sub" >"$LIST_TMP"
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
-    src="$(src_dir_for "$sub")/$rel"
-    dst="$(dest_for "$sub" "$rel")"
+    src="$src_root/$rel"
+    dst="$dest_root/$rel"
     if [ ! -e "$dst" ]; then
       missing=$((missing + 1))
       echo "  missing  $sub/$rel"
       if [ "$CHECK" -eq 0 ]; then
-        mkdir -p "$(dirname "$dst")"
-        norm "$src" > "$dst"
+        mkdir -p "${dst%/*}"
+        read_file src_data "$src"
+        printf '%s' "${src_data//$'\r'/}" >"$dst"
       fi
-    elif cmp -s <(norm "$src") "$dst"; then
-      same=$((same + 1))
-      # Top-level files are named individually (they are the ones a reader looks for); the schema —
-      # and scenario — trees are counted only, so the log stays readable as they grow.
-      case "$rel" in
-        */*) ;;
-        *) echo "  ok       $sub/$rel" ;;
-      esac
     else
-      changed=$((changed + 1))
-      echo "  changed  $sub/$rel"
-      if [ "$CHECK" -eq 1 ]; then
-        diff -u <(norm "$src") "$dst" | sed 's/^/      /' || true
+      read_file src_data "$src"
+      read_file dst_data "$dst"
+      if [ "${src_data//$'\r'/}" = "$dst_data" ]; then
+        same=$((same + 1))
+        # Top-level files are named individually (they are the ones a reader looks for); the schema —
+        # and scenario — trees are counted only, so the log stays readable as they grow.
+        case "$rel" in
+          */*) ;;
+          *) echo "  ok       $sub/$rel" ;;
+        esac
       else
-        norm "$src" > "$dst"
+        changed=$((changed + 1))
+        echo "  changed  $sub/$rel"
+        if [ "$CHECK" -eq 1 ]; then
+          printf '%s' "${src_data//$'\r'/}" >"$NORM_TMP"
+          diff -u "$NORM_TMP" "$dst" | sed 's/^/      /' || true
+        else
+          printf '%s' "${src_data//$'\r'/}" >"$dst"
+        fi
       fi
     fi
-  done < <(list_files "$sub")
+  done <"$LIST_TMP"
 
   # 2) nothing here may be absent upstream (a stale or renamed vector/schema/pack).
+  list_vendored "$sub" >"$LIST_TMP"
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
-    if [ ! -e "$(src_dir_for "$sub")/$rel" ]; then
+    if [ ! -e "$src_root/$rel" ]; then
       extra=$((extra + 1))
       echo "  extra    $sub/$rel (not in its source)"
     fi
-  done < <(list_vendored "$sub")
+  done <"$LIST_TMP"
 }
 
 # The same set, read from the snapshot instead of upstream (for the "extra" half). `protocol` sits at
