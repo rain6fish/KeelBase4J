@@ -14,28 +14,97 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 **English**
 
+### Added
+
+- **The vendored conformance snapshot now carries the evidence package's v7 schema and both of its
+  samples.** Three files: the v7 schema and the `/5` and `/6` samples. `/5` is the `/2` package shape
+  plus a signed `releaseReadings` section; `/6` is the `/4` evidence-root shape plus a signed
+  `targetStatusReadings` section; `/1`–`/4` are unchanged. The `/6` sample's `root.digest` follows the
+  contract's recomputed value, so the cross-repository corpus check stays single-sourced.
+
 ### Changed
 
-- **The contract pin moves to `v1.24.0`, and the vendored snapshot follows it.** v1.24.0 carries the
-  evidence package's v7 shape: `keelbase-audit-evidence/5` adds a required `releaseReadings` array and
-  `/6` adds a required `targetStatusReadings` array, both inside the package canonical, so a flipped
-  reading kind breaks the signature. The snapshot is re-copied from that tag and every file already
-  vendored stays — nothing is removed — and `scripts/sync-vectors.sh --check` reports no drift.
+- **The contract pin moves to `v1.24.0`, and the vendored snapshot follows it.** v1.24.0 is the
+  contract release that carries the evidence package's v7 shape described above. The snapshot is
+  re-copied from that tag, every file already vendored stays — nothing is removed — and
+  `scripts/sync-vectors.sh --check` reports no drift.
 
 - **The reactor version opens at `0.1.22-SNAPSHOT`.** The parent pom and the seven module poms move
   together, so the next release window starts from one version everywhere.
 
+- **The scenario-pack pin moves from `v1.2.0` to `v1.5.1`.** Both workflows read the main repository's
+  scenario packs at a pinned release. The raise passes through `v1.5.0`, whose scenario tree is
+  byte-identical to the tag it leaves, and ends on `v1.5.1`, whose only changed scenario is
+  `trust-proof-v1.json` — its evidence-root expectation now names `keelbase-audit-evidence/6`; the
+  other seven are byte-identical.
+
+### Fixed
+
+- **The JDK build-number gate reads both version shapes, and both legs assert the fix line directly.**
+  The split put the build number of a three-part fix line (`25.0.5+8`) into the update slot, so a
+  four-part running JDK (`25.0.5.1+2`) was compared in the wrong field and read as below a line it is
+  above; the 17 leg stayed green because `17.0.21+9` compared against itself still passed. The two
+  shapes are matched separately now, `--self-test` drives a stand-in `java` through both of them, and
+  the gate prints one machine-readable `jdk-build-gate: {...}` line. The conformance and
+  release-rehearsal 25 legs carried `--tolerate-below` for the day the parse was wrong; it is
+  withdrawn once the parse is fixed, so a below-line build now turns the leg red. The fix lines
+  themselves (`17.0.21+9`, `25.0.5+8`) are unchanged.
+
+- **A transient Maven Central 429 no longer reddens the build.** One 429 against the surefire provider
+  — the artifact a restored cache did not carry — failed a run; the stock resolver budget is four
+  attempts 5/10/15 s apart or the server's `Retry-After`, so a throttle lasting longer than half a
+  minute became a failed build. Both workflows now set `MAVEN_ARGS` to seven attempts ten seconds
+  apart and name 429/503 explicitly; each wait stays under the resolver's 300 s cap, and a failing
+  test is still not retried.
+
+- **`scripts/sync-vectors.sh` runs to completion on Git Bash.** On a host where each MSYS fork costs
+  0.3–30 s, the per-file comparison — roughly a thousand processes — ran for tens of minutes and read
+  as a hang. The comparison now runs on bash builtins, the `EXIT` trap checks `BASHPID` so an
+  inherited trap cannot delete the work files mid-run, and file lists and the left side of `diff` go
+  through temporary files. Output format, exit codes, LF normalisation and the "extra reported, never
+  deleted" semantics are unchanged.
+
 **中文**
+
+### 新增
+
+- **vendored 一致性快照现在带着证据包的 v7 schema 与它的两份样例。** 共三个文件：v7 schema 以及
+  `/5`、`/6` 两份样例。`/5` 是 `/2` 的包形状再加一段入签的 `releaseReadings`；`/6` 是 `/4` 的
+  证据根形状再加一段入签的 `targetStatusReadings`；`/1`–`/4` 不变。`/6` 样例的 `root.digest` 采用
+  契约重算后的值，跨仓语料检查因此保持单源。
 
 ### 变更
 
-- **契约 pin 移到 `v1.24.0`，vendored 快照跟随。** v1.24.0 带着证据包的 v7 形态：
-  `keelbase-audit-evidence/5` 加一个必填的 `releaseReadings` 数组，`/6` 加一个必填的
-  `targetStatusReadings` 数组，两者都在证据包 canonical 里，故改一个读数种类会破签。快照从该 tag
-  重新复制，已引入的文件全部保留 —— 不删任何文件 —— 且 `scripts/sync-vectors.sh --check` 报无漂移。
+- **契约 pin 移到 `v1.24.0`，vendored 快照跟随。** v1.24.0 就是带着上面所述证据包 v7 形态的那个契约
+  发布。快照从该 tag 重新复制，已引入的文件全部保留 —— 不删任何文件 —— 且
+  `scripts/sync-vectors.sh --check` 报无漂移。
 
 - **reactor 版本开口于 `0.1.22-SNAPSHOT`。** 父 pom 与七个模块 pom 一同移动，下一个发布窗口从处处的
   同一个版本开始。
+
+- **场景包 pin 由 `v1.2.0` 移到 `v1.5.1`。** 两个工作流都按钉住的发布 tag 读取主仓的场景包。这次抬动
+  途经 `v1.5.0`（其场景树与离开的那个 tag 逐字节相同），落在 `v1.5.1` —— 唯一变化的是
+  `trust-proof-v1.json`：它的证据根期望现在写 `keelbase-audit-evidence/6`，其余七份逐字节相同。
+
+### 修复
+
+- **JDK 构建号闸两种版本形状都读对，两条腿都直接断言修复线。** 拆分曾把三段修复线（`25.0.5+8`）的
+  构建号挪进 update 槽，于是四段的运行构建（`25.0.5.1+2`）在错误的字段上被比较、被读成低于一条它其实
+  在之上的线；17 那条腿一直绿，是因为 `17.0.21+9` 与自身比较仍然通过。现在两种形状分开匹配，
+  `--self-test` 用替身 `java` 把两种形状都跑一遍，闸还打印一行机器可读的 `jdk-build-gate: {...}`。
+  conformance 与 release-rehearsal 的 25 腿在解析出错期间挂过 `--tolerate-below`；解析修好即
+  撤掉，此后再有低于修复线的构建，这条腿就变红。修复线本身（`17.0.21+9`、`25.0.5+8`）未动。
+
+- **一次 Maven Central 429 不再把构建判红。** 一次针对 surefire provider 的 429 —— 恢复出来的缓存
+  唯一没带的那件 —— 判红了一个 run；resolver 的默认预算是四次尝试、间隔 5/10/15 秒，或服务器给的
+  `Retry-After`，于是超过半分钟的限流就变成一次失败的构建。两个工作流现在通过 `MAVEN_ARGS` 把预算抬到
+  七次尝试、间隔 10 秒，并显式点名 429/503；单次等待仍受 resolver 的 300 秒上限约束，失败的测试仍不会
+  被重试。
+
+- **`scripts/sync-vectors.sh` 在 Git Bash 上能跑完。** 在本机这种每次 MSYS fork 要 0.3–30 秒的环境里，
+  逐文件比较 —— 约一千个进程 —— 要跑几十分钟，看起来就是挂死。现在比较全部走 bash 内建，`EXIT` trap
+  增加 `BASHPID` 判定，命令替换/进程替换继承的 trap 不会再中途删掉工作文件；文件清单与 `diff` 的左半边
+  改走临时文件。输出格式、退出码、LF 归一与「extra 只报不删」语义不变。
 
 ## [0.1.21] - 2026-11-26
 
