@@ -38,6 +38,12 @@ Each version is written in two blocks — English first, then Chinese — marked
   `trust-proof-v1.json` — its evidence-root expectation now names `keelbase-audit-evidence/6`; the
   other seven are byte-identical.
 
+- **The conformance green is a declared-unservable green, and the unservable list is named.** In the
+  trust-proof pack, `ScenarioReplayTest` records `cross_user_denied`, `r5_blocked` and `evidence_root`
+  as unservable. A passing run proves that every entry the packs declare serviceable was replayed and
+  the rest is recorded as not served with a reason; it does not prove that this runtime fully conforms
+  to contract `v1.24.0`.
+
 ### Fixed
 
 - **The JDK build-number gate reads both version shapes, and both legs assert the fix line directly.**
@@ -85,6 +91,11 @@ Each version is written in two blocks — English first, then Chinese — marked
 - **场景包 pin 由 `v1.2.0` 移到 `v1.5.1`。** 两个工作流都按钉住的发布 tag 读取主仓的场景包。这次抬动
   途经 `v1.5.0`（其场景树与离开的那个 tag 逐字节相同），落在 `v1.5.1` —— 唯一变化的是
   `trust-proof-v1.json`：它的证据根期望现在写 `keelbase-audit-evidence/6`，其余七份逐字节相同。
+
+- **一致性绿是「声明不服务的绿」，这里点名不服务清单。** 在 trust-proof 包里，`ScenarioReplayTest`
+  把 `cross_user_denied`、`r5_blocked` 与 `evidence_root` 记为 unservable。一次通过的运行证明的是：
+  包里声明可服务的条目都重放过了，其余都带理由如实记为不服务；它不证明本运行时完全符合契约
+  `v1.24.0`。
 
 ### 修复
 
