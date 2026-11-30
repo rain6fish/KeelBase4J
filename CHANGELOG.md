@@ -38,6 +38,16 @@ Each version is written in two blocks — English first, then Chinese — marked
   `trust-proof-v1.json` — its evidence-root expectation now names `keelbase-audit-evidence/6`; the
   other seven are byte-identical.
 
+- **The Java replay records the corpus's evidence-root expectation as unservable, not as a pass.**
+  `trust-proof-v1.json` now expects `keelbase-audit-evidence/6`, and this runtime produces no evidence
+  package of any format (`/1`–`/6`). `ScenarioReplayTest` therefore records `evidence_root` — beside
+  `cross_user_denied` and `r5_blocked` — as unservable, and asserts that exact set;
+  `golden-application-v1` records `governance_view` the same way, and `cross-entry-v1` records all
+  four of its steps. The TypeScript governance console is the single producer of evidence packages
+  and roots; this runtime serves only the chain reads `GET /audit/verify` and `GET /audit/coverage`.
+  The boundary is the Q11 decision in the main repository,
+  `docs/evidence-package-producer-boundary-2026-11-28.md`.
+
 ### Fixed
 
 - **The JDK build-number gate reads both version shapes, and both legs assert the fix line directly.**
@@ -85,6 +95,14 @@ Each version is written in two blocks — English first, then Chinese — marked
 - **场景包 pin 由 `v1.2.0` 移到 `v1.5.1`。** 两个工作流都按钉住的发布 tag 读取主仓的场景包。这次抬动
   途经 `v1.5.0`（其场景树与离开的那个 tag 逐字节相同），落在 `v1.5.1` —— 唯一变化的是
   `trust-proof-v1.json`：它的证据根期望现在写 `keelbase-audit-evidence/6`，其余七份逐字节相同。
+
+- **Java 重放把语料的证据根期望记为不可服务，而不是记为通过。** `trust-proof-v1.json` 现在期望
+  `keelbase-audit-evidence/6`，而本运行时**不产出任何格式（`/1`–`/6`）的证据包**。因此
+  `ScenarioReplayTest` 把 `evidence_root` —— 与 `cross_user_denied`、`r5_blocked` 并列 —— 记为
+  不可服务，并精确断言这个集合；`golden-application-v1` 同样把 `governance_view` 记为不可服务，
+  `cross-entry-v1` 的四步全部记为不可服务。证据包与证据根的唯一生产者是 TypeScript 治理控制台；
+  本运行时只提供链读面 `GET /audit/verify` 与 `GET /audit/coverage`。该边界即主仓 Q11 的决定：
+  `docs/evidence-package-producer-boundary-2026-11-28.md`。
 
 ### 修复
 
