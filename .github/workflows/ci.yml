@@ -679,3 +679,29 @@ jobs:
           docker run --rm -v "$PWD:/src" \
             ghcr.io/google/osv-scanner@sha256:4f3b7e2c64b9d38a5febc5a7e4a3dfef1d1362f726dea7a2ef4762b46469fcd0 \
             scan source --config /src/osv-scanner.toml --no-resolve -r /src
+
+  post-release-bump:
+    name: main has moved past the latest release and the line is a SNAPSHOT
+    # The release workflow runs on the tag and checks the tag's own commit. This job runs afterwards,
+    # on main, and enforces the step the tag cannot enforce on itself: once a release is out, the
+    # development line must move past it and reopen as a greater SNAPSHOT. v0.1.22 was released on
+    # 2026-11-30 and main stayed on the tag with pom.xml still reading 0.1.22 — the next change would
+    # have landed on the released line.
+    #
+    # 发布工作流在 tag 上跑、查的是 tag 自己的提交。本 job 在其后跑在 main 上，执行 tag 自己无法执行
+    # 的那一步：一次发布出去之后，开发线必须越过它并重新开成更高的 SNAPSHOT。v0.1.22 于 2026-11-30
+    # 发布，而 main 停在 tag 上、pom.xml 仍写 0.1.22 —— 下一笔改动会落在已发布的线上。
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The gate needs the tags and the history that connects them to main.
+          # 门禁需要 tag，以及把 tag 与 main 连起来的历史。
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: The checker agrees with itself here
+        run: node --test scripts/check-post-release-bump.test.mjs
+      - name: main has moved past the latest release and the line is a SNAPSHOT
+        run: node scripts/check-post-release-bump.mjs --root .

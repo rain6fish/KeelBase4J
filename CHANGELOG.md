@@ -10,6 +10,23 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
+## [Unreleased]
+
+**English**
+
+### Changed
+
+- **The development line opens at `0.1.23-SNAPSHOT` after v0.1.22.** A post-release CI gate now
+  requires `main` to be ahead of the latest release tag and the reactor version to be a SNAPSHOT
+  greater than the released one; a tag whose release was never followed by a bump stays red.
+
+**中文**
+
+### 变更
+
+- **开发线在 v0.1.22 之后开于 `0.1.23-SNAPSHOT`。** 新增发布后 CI 门禁：`main` 必须领先最新发布
+  tag，且 reactor 版本是高于该发布版本的 SNAPSHOT；发布后未 bump 的树保持红。
+
 ## [0.1.22] - 2026-11-30
 
 **English**
