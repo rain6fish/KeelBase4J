@@ -1,0 +1,1835 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$id": "evidence-package.schema.json",
+  "title": "Audit Evidence Package keelbase-audit-evidence /1 /2 /3 /4 /5 /6 /7 /8 — v8（/7 证据根加入签撤销态；/8 包在释放条目上加入签的保证与适用范围）",
+  "description": "审计证据包（协议 §2.5）：/1 基础（summary+hashChain+effectDiffs+chain+signature，无 compliance）→ /2（A-6 增 compliance，签名覆盖）→ /3 证据根（action/authorization/decision/effect/chains/root，签名 canonical 键集不同）。v3 effect 投影仅 {id,toolName,before,after}（代码为准，audit.service.ts:847-852）。整包签名 canonical 随版本变化——按 format 条件化。来源：src/ai/audit/audit.service.ts:123-180、scripts/verify-evidence.mjs。 v2 变更：chainRow.payload 由空 object 收紧为 oneOf[audit-payload, operation-audit-payload]（补上「子链 payload 无约束」缺口）。 D-3 增：/2 compliance[] 每项加可选 decisionNote（人读「决策说明」：凭什么允许 / 为何拒绝；无授权快照为 null）——由 audit-interpreter.service explainAuthorization 单一真源产出。 v3 变更：signature 段由「字符串 HMAC 或 null」扩为 oneOf[null, 字符串(历史包), 对象 {hmac, sm2?}] —— 增量非破坏（旧包仍合法）；SM2 为非对称第三方可独立验签（§11 SM2-with-SM3，raw=r||s 各 32 字节；canonical 对象不变，signature 段自身不参与 canonical）。 v6 变更：新增 format keelbase-audit-evidence/4 —— 形状与 /3 逐字相同，另加一个**必填** coverage 段（审计覆盖声明：读了什么源、结论是什么、有哪些已知缺口）。为什么是「新档 + 必填」而不是给 /3 加可选字段：本段的价值全在「没有它就不该把结论说成完整」，可选就等于生产者能省略；而把 coverage 加进 /3 的 required 会让已发布的 /3 包变非法。故 /1../3 作为历史仍然合法。 v7 变更：新增 format keelbase-audit-evidence/5（`/2` 形状 + **必填且入签**的 `releaseReadings`：链上每条释放决定的 `releaseLookups` 拷贝）与 `/6`（`/4` 形状 + **必填且入签**的 `targetStatusReadings`：该动作写键上已记录的目标状态询问）。格式号与证据根共用，`/3` `/4` 已被占用，故按包 `/5`、证据根 `/6`；`/1`–`/4` 的分支与字节不变。 v7 change: adds format keelbase-audit-evidence/5 (the /2 shape + a **required, signed** releaseReadings section: the copied releaseLookups behind each release decision in the chain) and /6 (the /4 shape + a **required, signed** targetStatusReadings section: the recorded target-status asks for the action's write key). The format namespace is shared with the evidence root, where /3 and /4 are already taken, so the package is /5 and the evidence root /6; the /1–/4 branches and bytes are unchanged.\n\nv8 (2026-12-05): adds two format branches and their definitions. `keelbase-audit-evidence/7` is the `/6` evidence root plus a required, signed `revokeState` section — the side-effect row's `revokeStatus`, the live target soft-delete signal, and when it was read — so `reversed` is derivable offline from signed bytes instead of defaulting to `unknown`. It is a separate section, not fields on `effect`: the `effect` projection is the side-effect anchor's digest input, and adding fields would silently change every existing anchor. `keelbase-audit-evidence/8` is the `/5` package whose `releaseReadings` entries additionally carry the frozen `warrant`, `applicability` and `resolvedAt` of the deciding reading (the `dedupState` travels inside each `warrant.uses[*]` verdict). The copied items stay observed-only (F-125). Both branches are additive: `/1`–`/6` are unchanged and remain valid, and the definitions they reference are untouched (`/5` keeps `releaseReadingEntry`; `/8` uses the new `releaseReadingEntryV8`).\n\nv8（2026-12-05）：新增两个格式分支及所需定义。`keelbase-audit-evidence/7` 是 `/6` 证据根加一个必填、入签的 `revokeState` 段 —— 副作用行的 `revokeStatus`、目标当下的软删信号、以及读取时刻 —— 使 `reversed` 可从入签字节离线推出，而不再默认 `unknown`。它是一个独立段，不是加在 `effect` 上的字段：`effect` 投影是副作用锚的摘要输入，加字段会悄悄改变每一个既有锚。`keelbase-audit-evidence/8` 是 `/5` 包，其 `releaseReadings` 条目另带决定读数的冻结 `warrant`、`applicability` 与 `resolvedAt`（`dedupState` 随各 `warrant.uses[*]` 判决走）。拷贝条目仍只装观测字段（F-125）。两个分支都是加性的：`/1`–`/6` 未变、仍合法，它们引用的定义也未改动（`/5` 仍用 `releaseReadingEntry`，`/8` 用新的 `releaseReadingEntryV8`）。",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "exportedAt",
+        "generator",
+        "format",
+        "report",
+        "chain",
+        "signature"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generator": {
+          "const": "keelbase-audit-export"
+        },
+        "format": {
+          "const": "keelbase-audit-evidence/1"
+        },
+        "report": {
+          "$ref": "#/definitions/report"
+        },
+        "chain": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/chainRow"
+          }
+        },
+        "signature": {
+          "$ref": "#/definitions/signature"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "exportedAt",
+        "generator",
+        "format",
+        "report",
+        "compliance",
+        "chain",
+        "signature"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generator": {
+          "const": "keelbase-audit-export"
+        },
+        "format": {
+          "const": "keelbase-audit-evidence/2"
+        },
+        "report": {
+          "$ref": "#/definitions/report"
+        },
+        "compliance": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "number"
+              },
+              "businessEvent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "summary": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "decisionNote": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "identityChain": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "chain": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/chainRow"
+          }
+        },
+        "signature": {
+          "$ref": "#/definitions/signature"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "exportedAt",
+        "generator",
+        "format",
+        "report",
+        "compliance",
+        "chain",
+        "signature",
+        "releaseReadings"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generator": {
+          "const": "keelbase-audit-export"
+        },
+        "format": {
+          "const": "keelbase-audit-evidence/5"
+        },
+        "report": {
+          "$ref": "#/definitions/report"
+        },
+        "compliance": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "number"
+              },
+              "businessEvent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "summary": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "decisionNote": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "identityChain": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "chain": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/chainRow"
+          }
+        },
+        "signature": {
+          "$ref": "#/definitions/signature"
+        },
+        "releaseReadings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/releaseReadingEntry"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "exportedAt",
+        "generator",
+        "format",
+        "action",
+        "authorization",
+        "decision",
+        "effect",
+        "chains",
+        "root",
+        "signature"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generator": {
+          "const": "keelbase-audit-export"
+        },
+        "format": {
+          "const": "keelbase-audit-evidence/3"
+        },
+        "action": {
+          "type": "object",
+          "required": [
+            "id",
+            "resultType",
+            "resultId",
+            "effectId"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "resultType": {
+              "type": "string"
+            },
+            "resultId": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "effectId": {
+              "type": "number"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "conversationId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "authorization": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "decision": {
+          "type": "object",
+          "required": [
+            "businessEvent",
+            "evidence"
+          ],
+          "properties": {
+            "businessEvent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "effect": {
+          "type": "object",
+          "required": [
+            "id",
+            "toolName"
+          ],
+          "properties": {
+            "id": {
+              "type": "number"
+            },
+            "toolName": {
+              "type": "string"
+            },
+            "before": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "after": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "chains": {
+          "type": "object",
+          "required": [
+            "aiAudit",
+            "operationAudit"
+          ],
+          "properties": {
+            "aiAudit": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/chainRow"
+              }
+            },
+            "operationAudit": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/chainRow"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "object",
+          "required": [
+            "algorithm",
+            "anchors",
+            "digest"
+          ],
+          "properties": {
+            "algorithm": {
+              "type": "string"
+            },
+            "anchors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "rowId",
+                  "hash"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "ai-audit",
+                      "side-effect",
+                      "op-audit"
+                    ]
+                  },
+                  "rowId": {
+                    "type": "number"
+                  },
+                  "hash": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "digest": {
+              "type": "string"
+            }
+          }
+        },
+        "summary": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "replay": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "signature": {
+          "$ref": "#/definitions/signature"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "exportedAt",
+        "generator",
+        "format",
+        "action",
+        "authorization",
+        "decision",
+        "effect",
+        "chains",
+        "root",
+        "signature",
+        "coverage"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generator": {
+          "const": "keelbase-audit-export"
+        },
+        "format": {
+          "const": "keelbase-audit-evidence/4"
+        },
+        "action": {
+          "type": "object",
+          "required": [
+            "id",
+            "resultType",
+            "resultId",
+            "effectId"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "resultType": {
+              "type": "string"
+            },
+            "resultId": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "effectId": {
+              "type": "number"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "conversationId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "authorization": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "decision": {
+          "type": "object",
+          "required": [
+            "businessEvent",
+            "evidence"
+          ],
+          "properties": {
+            "businessEvent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "effect": {
+          "type": "object",
+          "required": [
+            "id",
+            "toolName"
+          ],
+          "properties": {
+            "id": {
+              "type": "number"
+            },
+            "toolName": {
+              "type": "string"
+            },
+            "before": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "after": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "chains": {
+          "type": "object",
+          "required": [
+            "aiAudit",
+            "operationAudit"
+          ],
+          "properties": {
+            "aiAudit": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/chainRow"
+              }
+            },
+            "operationAudit": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/chainRow"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "object",
+          "required": [
+            "algorithm",
+            "anchors",
+            "digest"
+          ],
+          "properties": {
+            "algorithm": {
+              "type": "string"
+            },
+            "anchors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "rowId",
+                  "hash"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "ai-audit",
+                      "side-effect",
+                      "op-audit"
+                    ]
+                  },
+                  "rowId": {
+                    "type": "number"
+                  },
+                  "hash": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "digest": {
+              "type": "string"
+            }
+          }
+        },
+        "summary": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "replay": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "signature": {
+          "$ref": "#/definitions/signature"
+        },
+        "coverage": {
+          "$ref": "#/definitions/coverage"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "exportedAt",
+        "generator",
+        "format",
+        "action",
+        "authorization",
+        "decision",
+        "effect",
+        "chains",
+        "root",
+        "signature",
+        "coverage",
+        "targetStatusReadings"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generator": {
+          "const": "keelbase-audit-export"
+        },
+        "format": {
+          "const": "keelbase-audit-evidence/6"
+        },
+        "action": {
+          "type": "object",
+          "required": [
+            "id",
+            "resultType",
+            "resultId",
+            "effectId"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "resultType": {
+              "type": "string"
+            },
+            "resultId": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "effectId": {
+              "type": "number"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "conversationId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "authorization": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "decision": {
+          "type": "object",
+          "required": [
+            "businessEvent",
+            "evidence"
+          ],
+          "properties": {
+            "businessEvent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "effect": {
+          "type": "object",
+          "required": [
+            "id",
+            "toolName"
+          ],
+          "properties": {
+            "id": {
+              "type": "number"
+            },
+            "toolName": {
+              "type": "string"
+            },
+            "before": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "after": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "chains": {
+          "type": "object",
+          "required": [
+            "aiAudit",
+            "operationAudit"
+          ],
+          "properties": {
+            "aiAudit": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/chainRow"
+              }
+            },
+            "operationAudit": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/chainRow"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "object",
+          "required": [
+            "algorithm",
+            "anchors",
+            "digest"
+          ],
+          "properties": {
+            "algorithm": {
+              "type": "string"
+            },
+            "anchors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "rowId",
+                  "hash"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "ai-audit",
+                      "side-effect",
+                      "op-audit"
+                    ]
+                  },
+                  "rowId": {
+                    "type": "number"
+                  },
+                  "hash": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "digest": {
+              "type": "string"
+            }
+          }
+        },
+        "summary": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "replay": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "signature": {
+          "$ref": "#/definitions/signature"
+        },
+        "coverage": {
+          "$ref": "#/definitions/coverage"
+        },
+        "targetStatusReadings": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/targetStatusReading"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "exportedAt",
+        "generator",
+        "format",
+        "action",
+        "authorization",
+        "decision",
+        "effect",
+        "chains",
+        "root",
+        "signature",
+        "coverage",
+        "targetStatusReadings",
+        "revokeState"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generator": {
+          "const": "keelbase-audit-export"
+        },
+        "format": {
+          "const": "keelbase-audit-evidence/7"
+        },
+        "action": {
+          "type": "object",
+          "required": [
+            "id",
+            "resultType",
+            "resultId",
+            "effectId"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "resultType": {
+              "type": "string"
+            },
+            "resultId": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "effectId": {
+              "type": "number"
+            },
+            "userId": {
+              "type": "string"
+            },
+            "conversationId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "authorization": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "decision": {
+          "type": "object",
+          "required": [
+            "businessEvent",
+            "evidence"
+          ],
+          "properties": {
+            "businessEvent": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "effect": {
+          "type": "object",
+          "required": [
+            "id",
+            "toolName"
+          ],
+          "properties": {
+            "id": {
+              "type": "number"
+            },
+            "toolName": {
+              "type": "string"
+            },
+            "before": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "after": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "chains": {
+          "type": "object",
+          "required": [
+            "aiAudit",
+            "operationAudit"
+          ],
+          "properties": {
+            "aiAudit": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/chainRow"
+              }
+            },
+            "operationAudit": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/chainRow"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "object",
+          "required": [
+            "algorithm",
+            "anchors",
+            "digest"
+          ],
+          "properties": {
+            "algorithm": {
+              "type": "string"
+            },
+            "anchors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "rowId",
+                  "hash"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "ai-audit",
+                      "side-effect",
+                      "op-audit"
+                    ]
+                  },
+                  "rowId": {
+                    "type": "number"
+                  },
+                  "hash": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "digest": {
+              "type": "string"
+            }
+          }
+        },
+        "summary": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "replay": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "signature": {
+          "$ref": "#/definitions/signature"
+        },
+        "coverage": {
+          "$ref": "#/definitions/coverage"
+        },
+        "targetStatusReadings": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/targetStatusReading"
+          }
+        },
+        "revokeState": {
+          "$ref": "#/definitions/revokeState"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "exportedAt",
+        "generator",
+        "format",
+        "report",
+        "compliance",
+        "chain",
+        "signature",
+        "releaseReadings"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "generator": {
+          "const": "keelbase-audit-export"
+        },
+        "format": {
+          "const": "keelbase-audit-evidence/8"
+        },
+        "report": {
+          "$ref": "#/definitions/report"
+        },
+        "compliance": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "number"
+              },
+              "businessEvent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "summary": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "decisionNote": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "identityChain": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "chain": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/chainRow"
+          }
+        },
+        "signature": {
+          "$ref": "#/definitions/signature"
+        },
+        "releaseReadings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/releaseReadingEntryV8"
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "signature": {
+      "description": "证据包签名段（docs/evidence-root.spec.md §11）：null=未配密钥；字符串=HMAC-SHA256 hex（/1 /2 /3 历史包，向后兼容）；对象={hmac, sm2?}——HMAC 保留于 signature.hmac，SM2 为第三方持公钥可离线独立验签的非对称签名。签名对象（canonical）不因 SM2 改变：仍是整包剔除 signature 段自身。",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        {
+          "$ref": "#/definitions/signatureObject"
+        }
+      ]
+    },
+    "signatureObject": {
+      "type": "object",
+      "required": [
+        "hmac"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "hmac": {
+          "description": "应用内对称验签（HMAC-SHA256）；未配 AUDIT_HMAC_KEY/ENCRYPTION_KEY 但配了 SM2 私钥时为 null。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "sm2": {
+          "$ref": "#/definitions/sm2Signature"
+        }
+      }
+    },
+    "sm2Signature": {
+      "description": "国密 SM2 签名（GB/T 32918.2-2016 / GM/T 0003.2-2012）：摘要固定 SM3，alg 恒为 SM2-with-SM3（不接受 SHA-256 替代）。value = SM2_Sign(privKey, canonical) 的 hex；userId 为实际使用的 Z 区分标识（须如实标注——openssl 默认空 ID ≠ 国标默认值，标错则第三方验签必失败）。",
+      "type": "object",
+      "required": [
+        "alg",
+        "encoding",
+        "userId",
+        "publicKey",
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "alg": {
+          "const": "SM2-with-SM3"
+        },
+        "encoding": {
+          "description": "raw = r||s 各 32 字节（64 字节 → 128 hex，默认）；der = ASN.1 DER。",
+          "enum": [
+            "raw",
+            "der"
+          ]
+        },
+        "userId": {
+          "description": "SM2 区分标识 Z 的取值（国标默认 1234567812345678，可配置；空串表示未设置 ID）。",
+          "type": "string"
+        },
+        "publicKey": {
+          "description": "验签公钥点：04||x||y 非压缩（65 字节 → 130 hex）或 02/03||x 压缩（33 字节 → 66 hex）。",
+          "type": "string",
+          "pattern": "^(04[0-9a-f]{128}|0[23][0-9a-f]{64})$"
+        },
+        "keyId": {
+          "description": "可选：KMS/证书指纹，便于轮换与追溯。",
+          "type": "string"
+        },
+        "certChain": {
+          "description": "可选：企业 CA 证书链（PEM/Base64 X.509）。",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[0-9a-f]+$"
+        }
+      }
+    },
+    "chainRow": {
+      "type": "object",
+      "required": [
+        "seq",
+        "id",
+        "prevHash",
+        "hash",
+        "payload"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "id": {
+          "type": "integer"
+        },
+        "prevHash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(?:[0-9a-f]{64}|)$"
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "payload": {
+          "oneOf": [
+            {
+              "$ref": "audit-payload.schema.json"
+            },
+            {
+              "$ref": "operation-audit-payload.schema.json"
+            }
+          ]
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "required": [
+        "period",
+        "summary",
+        "hashChain",
+        "byAction",
+        "byDay",
+        "samples",
+        "effectDiffs"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "period": {
+          "type": "object"
+        },
+        "summary": {
+          "type": "object"
+        },
+        "hashChain": {
+          "type": "object",
+          "required": [
+            "valid"
+          ],
+          "properties": {
+            "valid": {
+              "type": "boolean"
+            },
+            "checked": {
+              "type": "number"
+            },
+            "brokenIndex": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          }
+        },
+        "byAction": {
+          "type": "array"
+        },
+        "byDay": {
+          "type": "array"
+        },
+        "samples": {
+          "type": "array"
+        },
+        "effectDiffs": {
+          "type": "array"
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "registryRevision",
+        "scope",
+        "sources",
+        "verdict",
+        "gaps"
+      ],
+      "properties": {
+        "registryRevision": {
+          "type": "string",
+          "minLength": 1,
+          "description": "产出本段所依据的缺口登记表版本（取其有序内容的前 12 hex，与 governance-policy.revision 同一写法）。没有它，一句 complete 无法对照当时适用的缺口读回来。"
+        },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "since",
+            "to",
+            "subjectRef"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "action",
+                "period",
+                "entity"
+              ]
+            },
+            "since": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "subjectRef": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "kind = action / entity 时的对象引用（resultType:resultId）；period 为 null"
+            }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "description": "**这份声明真的读了**的源 —— 是「问过谁」，不是「系统里有什么」。列一个谁也没查过的源，正是本段要打破的那种沉默。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "state",
+              "rows"
+            ],
+            "properties": {
+              "id": {
+                "enum": [
+                  "ai_audit_chain",
+                  "operation_audit_chain",
+                  "side_effect_ledger",
+                  "confirmation_records",
+                  "governance_policy",
+                  "conversation_records",
+                  "host_operate_log"
+                ]
+              },
+              "state": {
+                "enum": [
+                  "complete",
+                  "partial",
+                  "absent",
+                  "unreachable"
+                ]
+              },
+              "rows": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "verdict": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ],
+          "description": "**算出来的，不是写上去的**：没有适用缺口 ⇒ complete；有一条缺口说「连漏了什么都说不出」⇒ unknown；其余 ⇒ partial。把 unknown 报成 partial 等于声称知道漏了什么，而那正是那条缺口说不知道的事。"
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "severity",
+              "affects",
+              "statement"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+                "description": "稳定、kebab-case、**永不复用**（复用会改变一份已发出的包的含义）。消费方按它取自己的词条；statement 是它的英文兜底。"
+              },
+              "severity": {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "affects": {
+                "enum": [
+                  "this_package",
+                  "whole_deployment"
+                ]
+              },
+              "statement": {
+                "type": "string",
+                "minLength": 1,
+                "description": "该缺口的英文陈述（第三方离线可读）"
+              }
+            }
+          }
+        }
+      }
+    },
+    "releaseReading": {
+      "type": "object",
+      "required": [
+        "id",
+        "at",
+        "conclusion",
+        "reason",
+        "basis",
+        "lookedUpBy"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "conclusion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "current_state",
+            "receipt",
+            "unknown"
+          ]
+        },
+        "lookedUpBy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "releaseReadingEntry": {
+      "type": "object",
+      "required": [
+        "auditRowId",
+        "count",
+        "askable",
+        "askUnrecorded",
+        "latest",
+        "readings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "auditRowId": {
+          "type": "number"
+        },
+        "count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "askable": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "askUnrecorded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "latest": {
+          "enum": [
+            "current_state",
+            "receipt",
+            "unknown",
+            null
+          ]
+        },
+        "readings": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/releaseReading"
+          }
+        }
+      }
+    },
+    "targetStatusReading": {
+      "type": "object",
+      "required": [
+        "id",
+        "at",
+        "conclusion",
+        "reason",
+        "basis",
+        "lookedUpBy"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "number"
+        },
+        "at": {
+          "type": "string"
+        },
+        "conclusion": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "current_state",
+            "receipt",
+            "unknown"
+          ]
+        },
+        "lookedUpBy": {
+          "type": "string"
+        }
+      }
+    },
+    "revokeState": {
+      "type": "object",
+      "required": [
+        "revokeStatus",
+        "targetSoftDeleted",
+        "observedAt"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "revokeStatus": {
+          "description": "ai_tool_side_effects.revoke_status. null = no revocation by us (not 'still in force'). / 副作用行的 revoke_status。null = 我方没有撤销过（不是「仍然有效」）。",
+          "enum": [
+            "revoked",
+            "compensating",
+            "revoke_failed",
+            null
+          ]
+        },
+        "targetSoftDeleted": {
+          "description": "The live soft-delete signal of the target; null = could not be read. With revokeStatus=revoked, false means the target was restored after the revoke (reversal undone). / 目标当下的软删信号；null = 读不出。revokeStatus=revoked 时 false 表示撤销后目标又恢复了（撤销被回滚）。",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "observedAt": {
+          "description": "When this state was read. / 读取此刻状态的时刻。",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    },
+    "readingWarrantVerdict": {
+      "type": "object",
+      "required": [
+        "use",
+        "supported",
+        "reason",
+        "dedupState"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "use": {
+          "enum": [
+            "settle",
+            "release",
+            "retry"
+          ]
+        },
+        "supported": {
+          "type": "boolean"
+        },
+        "reason": {
+          "enum": [
+            "executed",
+            "conclusion-not-executed",
+            "no-answer",
+            "unrecognized-conclusion",
+            "receipt-never-accepted",
+            "dedup-guarantee",
+            "weak-reading",
+            "conclusion-executed",
+            "release-opened-the-key",
+            "release-not-opened"
+          ]
+        },
+        "dedupState": {
+          "enum": [
+            "guarantee",
+            "declared-no",
+            "undeclared",
+            "window-missing",
+            "target-mismatch",
+            "window-expired",
+            null
+          ]
+        }
+      }
+    },
+    "readingWarrant": {
+      "description": "What the deciding reading supports, one verdict per closed use (R-15). / 决定读数支持什么，每个闭集用途一条判决（R-15）。",
+      "type": "object",
+      "required": [
+        "uses"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "uses": {
+          "type": "object",
+          "required": [
+            "settle",
+            "release",
+            "retry"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "settle": {
+              "$ref": "#/definitions/readingWarrantVerdict"
+            },
+            "release": {
+              "$ref": "#/definitions/readingWarrantVerdict"
+            },
+            "retry": {
+              "$ref": "#/definitions/readingWarrantVerdict"
+            }
+          }
+        }
+      }
+    },
+    "readingApplicability": {
+      "description": "The scope the deciding reading holds under (R-15): target identity, observed window, purpose. Scope, never permission. / 决定读数成立的范围（R-15）：目标身份、观测窗口、用途。说范围，不说许可。",
+      "type": "object",
+      "required": [
+        "target",
+        "window",
+        "purpose"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "object",
+          "required": [
+            "toolName",
+            "destination",
+            "subjectUserId",
+            "askedPath"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "toolName": {
+              "type": "string"
+            },
+            "destination": {
+              "description": "resolveToolDestination at check time; null = could not be established (fail closed). / 检查时解析的目的地；null = 定不下来（失败关闭）。",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subjectUserId": {
+              "type": "string"
+            },
+            "askedPath": {
+              "type": "string"
+            }
+          }
+        },
+        "window": {
+          "type": "object",
+          "required": [
+            "attemptStartedAt",
+            "observedAt"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "attemptStartedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "observedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        "purpose": {
+          "enum": [
+            "resolve-outcome"
+          ]
+        }
+      }
+    },
+    "releaseReadingEntryV8": {
+      "type": "object",
+      "required": [
+        "auditRowId",
+        "count",
+        "askable",
+        "askUnrecorded",
+        "latest",
+        "readings",
+        "warrant",
+        "applicability",
+        "resolvedAt"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "auditRowId": {
+          "type": "number"
+        },
+        "count": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "askable": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "askUnrecorded": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "latest": {
+          "enum": [
+            "current_state",
+            "receipt",
+            "unknown",
+            null
+          ]
+        },
+        "readings": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/releaseReading"
+          }
+        },
+        "warrant": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/readingWarrant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "applicability": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/readingApplicability"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolvedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      },
+      "description": "R-15: the same entry as /5 plus the frozen statements about the deciding reading. Required-but-nullable: null says 'not recorded on this row', never 'no such fact'. / R-15：与 /5 同一条目，另带关于决定读数的冻结陈述。必填但可空：null 表示「本行未记录」，不是「没有这件事」。"
+    }
+  }
+}

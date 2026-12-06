@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "$id": "v5/audit-payload.schema.json",
+  "title": "AI Audit Chain Payload — v5",
+  "description": "AI audit chain canonical payload (§2.3; shared by the write path, chain verification and evidence export). v4 adds `claim_release` to the `action` enum: releasing a stuck write hold leaves the hold's conclusion unknown, and the act itself is recorded as a row of the same chain (AW-16). It is not a tool verdict — its `outcome` is absent, which the outcome vector already covers under `any-other-action`. Every other field is byte-for-byte v3. v2 and v3 stay published and their rows remain legal. → schemas/v3/audit-payload.schema.json.\n\n审计哈希链 canonical payload（§2.3，写入、校验、导出共用）。v4：`action` 枚举新增 `claim_release` —— 释放滞留的写占位时，占位的结论保持未知，而释放这个动作本身记成**同一条链**上的一行（AW-16）。它不是工具结局 —— `outcome` 不写，结局向量已用 `any-other-action` 覆盖。其余字段与 v3 逐字相同。v2、v3 保持已发布的样子、其行仍然合法。→ schemas/v3/audit-payload.schema.json。\n\nv5 (2026-12-05): adds `claim_settle` to the `action` enum. A settle decision (recording a hold as executed) and its refusal are one act, and today neither has a row: `claim_release` is the release act's record, so writing a settle refusal under it would read as a release. The new action carries no `outcome` (the outcome vocabulary defines none for it; the existing `any-other-action` vector already covers a null outcome) and no chain-external evidence column. Every other field is byte-for-byte v4, and all v4 rows remain legal.\n\nv5（2026-12-05）：`action` 枚举新增 `claim_settle`。落定决定（把占位记为已执行）与它的拒绝是同一个动作，而今天两者都没有行：`claim_release` 是释放动作的记录，把落定拒绝写在它下面会被读成一次释放。新动作不带 `outcome`（结局词表没有为它定义词；既有的 `any-other-action` 向量已覆盖null 结局），本版也不给它链外证据列。其余字段与 v4 逐字相同，v4 的行全部仍合法。",
+  "type": "object",
+  "required": [
+    "userId",
+    "action"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "userId": {
+      "type": "string"
+    },
+    "conversationId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "chat",
+        "tool_call",
+        "navigate",
+        "error",
+        "login",
+        "plan",
+        "analyze",
+        "knowledge",
+        "delegate",
+        "tool_confirmation",
+        "flow_node",
+        "content_blocked",
+        "effect_revoke",
+        "audit_review",
+        "claim_release",
+        "claim_settle"
+      ]
+    },
+    "detail": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "promptTokens": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "completionTokens": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "durationMs": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "isError": {
+      "type": "boolean"
+    },
+    "errorMessage": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "authorization": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "feedback": {
+      "type": "null"
+    },
+    "feedbackNote": {
+      "type": "null"
+    },
+    "businessEvent": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "agentId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "parentActionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "callerAgentId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "delegationContext": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "businessIntent": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}
