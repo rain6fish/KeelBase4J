@@ -180,7 +180,7 @@ jobs:
           # 2026-11-24 与 ci.yml 一同抬到 v1.23.0 —— 见 ci.yml 那处。
           # Raised together to v1.24.0 on 2026-11-28 — see the note in ci.yml.
           # 2026-11-28 与 ci.yml 一同抬到 v1.24.0 —— 见 ci.yml 那处。
-          ref: v1.24.0
+          ref: v1.25.0
           path: contract-repo
 
       - name: Check out the main repo's scenario packs

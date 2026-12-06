@@ -119,23 +119,26 @@
     },
     {
       "id": "audit-payload",
-      "version": "v4",
+      "version": "v5",
       "schema": "audit-payload.schema.json",
-      "title": "AI audit chain canonical payload (v4: the action enum gains `claim_release`, releasing a stuck write hold is a row on the same chain; AW-16) / AI 审计哈希链 canonical payload（v4：action 枚举新增 `claim_release` —— 释放滞留写占位是同一条链上的一行；AW-16）",
+      "title": "AI audit chain canonical payload (v5: the action enum gains `claim_settle`, so a settle decision and its refusal are a row on their own act rather than under `claim_release`; v4: `claim_release`) / AI 审计哈希链 canonical payload（v5：action 枚举新增 `claim_settle`，使落定决定及其拒绝有自己的动作行而非挂在 `claim_release` 下；v4：`claim_release`）",
       "source": "src/ai/audit/audit.service.ts:435-467; src/ai/audit/ai-audit-log.entity.ts; src/governance-shared/services/audit-review.service.ts; src/governance-shared/services/write-claim-decision.service.ts",
       "samples": [
         "schemas/v2/samples/audit-payload.json",
         "schemas/v3/samples/audit-payload-review.json",
-        "schemas/v4/samples/audit-payload-claim-release.json"
+        "schemas/v4/samples/audit-payload-claim-release.json",
+        "schemas/v5/samples/audit-payload-claim-settle.json"
       ]
     },
     {
       "id": "evidence-package",
-      "version": "v7",
+      "version": "v8",
       "schema": "evidence-package.schema.json",
-      "title": "审计证据包 keelbase-audit-evidence/1|2|3|4|5|6（v7：/5 包与 /6 证据根各加入签的读数种类段 releaseReadings / targetStatusReadings；v6：/4 加入签 coverage；v3：signature 段扩为 oneOf[null, 字符串 HMAC, {hmac, sm2?}]，SM2 国密非对称验签）",
+      "title": "审计证据包 keelbase-audit-evidence/1|2|3|4|5|6|7|8（v8：/7 证据根加入签 revokeState —— 让步进离线可证 `reversed`；/8 包在释放条目上加入签 warrant/applicability/resolvedAt —— 使读数保证可离线验证；v7：/5 包与 /6 证据根加入签的读数种类段）",
       "source": "src/governance-shared/services/audit-evidence.service.ts; src/governance-shared/services/coverage.service.ts; scripts/verify-evidence.mjs",
       "samples": [
+        "schemas/v8/samples/evidence-package-v7.json",
+        "schemas/v8/samples/evidence-package-v8.json",
         "schemas/v7/samples/evidence-package-v5.json",
         "schemas/v7/samples/evidence-package-v6.json",
         "schemas/v6/samples/evidence-package.json",
