@@ -116,6 +116,10 @@ bash scripts/host-up.sh --rebuild --gates   # 从 HEAD 重建，再起栈跑门
 - **A gate fails.** The host is left running so you can read its log; stop it with
   `bash scripts/host-up.sh down`. `up` is idempotent: running `--gates` while the host is already up
   reuses it and runs the gates.
+- **A previous run was interrupted mid-load.** The host's datastore script treats more than five
+  tables as "already loaded", so a partial schema left by a stopped run makes the next run skip the
+  load and the gates fail on missing tables. Run `bash scripts/host-up.sh down --datastore` first, or
+  reset the gates schema with the host's `bootstrap-gates-datastore.sh --reset`.
 
 - **JDK。** `java -version` 是 17、其它什么都没发生：`scripts/jdk25.sh` 找不到也下不到 25。把
   `KEELBASE_JDK25` 指向一个 JDK 25 home。
@@ -128,6 +132,9 @@ bash scripts/host-up.sh --rebuild --gates   # 从 HEAD 重建，再起栈跑门
 - **没有 200。** 读 `target/host-up/server.log`；失败时最后几行也会打印出来。
 - **某道门失败。** 宿主会留着不杀，方便读它的日志；用 `bash scripts/host-up.sh down` 停掉。`up` 可重入：
   宿主已在跑时再带 `--gates`，会复用它并跑门。
+- **上一次运行在灌库中途被中断。** 宿主的数据存储脚本把「表数 >5」当作已灌，于是被停下的那轮留下的半灌
+  schema 会让下一轮跳过灌库，门因缺表失败。先跑 `bash scripts/host-up.sh down --datastore`，或用宿主的
+  `bootstrap-gates-datastore.sh --reset` 重置 gates schema。
 
 ## 7. Boundary / 边界
 
