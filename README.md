@@ -341,7 +341,7 @@ language and still be the *same* protocol, rather than a similar-looking one:
 
 ## Contract coverage
 
-The snapshot under `conformance/vectors/` corresponds to contract **v1.24.0**. One member of that
+The snapshot under `conformance/vectors/` corresponds to contract **v1.25.0**. One member of that
 version is **not implemented** here in its full form: `audit-chain-anchor`, the daily chain anchor.
 This runtime neither signs nor verifies an anchor, and there is no route (the contract defines the
 record and its semantics, not an endpoint). Since 2026-11-20 it does supply the two halves that need
@@ -362,9 +362,23 @@ container that serves requests. Until a signed anchor is published from outside 
 compared, `packageHasExternalAnchor` stays `false`, the `chain-tail-deletion` gap stays applicable,
 and this runtime is a consumer of the protocol rather than an implementation of the anchor member.
 
+**`claim_settle` is accepted as a word, not produced as a row.** Contract v1.25.0's `audit-payload`
+v5 adds `claim_settle`, so a settle decision and its refusal can be recorded under their own action
+instead of under `claim_release`. `AuditAction` carries the word, and `AuditActionTest` pins that
+list to the vendored v5 enum, but no production path here writes it: the runtime settles a write
+claim by moving the ledger row to `settled` (`GovernedExecutionEngine` → `WriteClaimService.settle`),
+and `claim_release` is written only for a release (`WriteClaimReleaseService`, `WriteClaimService`).
+The TypeScript reference records two `claim_settle` rows — a settle decision and a settle refusal —
+in its target-status reconciliation (`write-claim-decision.service.ts`), a path this runtime does not
+have: under the 2026-12-07 A + amended D boundary it takes no external write. The word therefore
+never appears on this runtime's chain; that absence is the declared boundary, not an unclassified
+row. If this repository ever takes an external write, or the first project requires the action, the
+change is two row writes (the settle and its refusal) plus one behaviour vector — not a new product
+line.
+
 ## 契约覆盖
 
-`conformance/vectors/` 下的快照对应契约 **v1.24.0**。该版本有一个成员在这里**尚未实现完整形态**：
+`conformance/vectors/` 下的快照对应契约 **v1.25.0**。该版本有一个成员在这里**尚未实现完整形态**：
 `audit-chain-anchor`，即每日链锚。本运行时既不签名也不验签，也没有路由（契约定义的是记录与语义，不是
 端点）。自 2026-11-20 起，它提供不需要签名密钥、也不需要 SM2 的那两半：`ChainAnchorService` 读 AI 审计链
 的已入链链尾（`rows` / `lastId` / `lastHash`），把它与一份从别处读来的链尾对照（`ok` / `grew` /
@@ -378,6 +392,16 @@ JDK 内**没有 SM2/SM3** —— Temurin 17 与 25 上所有 `SM3`/`SM2` 算法�
 `NoSuchAlgorithmException` —— 任何 SM2 签名或验签都必须借助外部工具或 BouncyCastle，而规格要求
 私钥不得进入处理请求的容器。在信任域之外有人发布签名过的锚并做对照之前，`packageHasExternalAnchor`
 保持 `false`、`chain-tail-deletion` 缺口继续适用；本运行时是该协议的消费方，而不是锚成员的实现方。
+
+**`claim_settle` 是已接纳的词，不是本仓产出的行。** 契约 v1.25.0 的 `audit-payload` v5 新增
+`claim_settle`，使落定决定及其拒绝能记在自己的动作下，而不是挂在 `claim_release` 下。`AuditAction`
+带着这个词，`AuditActionTest` 把词表钉在 vendored 的 v5 枚举上；但本仓没有任何生产写路径写它：运行时
+落定一份写占位的方式是把账上行移到 `settled`（`GovernedExecutionEngine` → `WriteClaimService.settle`），
+而 `claim_release` 只在释放时写（`WriteClaimReleaseService`、`WriteClaimService`）。TypeScript 参照实现
+在目标状态对账里记两类 `claim_settle` 行 —— 落定决定与落定拒绝（`write-claim-decision.service.ts`），
+而本仓没有这条路径：按 2026-12-07 的 A + 修订 D 边界，本仓不承接外部写。故这个词永远不会出现在本运行时
+的链上；**这个缺席就是声明边界，不是一行没归类的记录**。若本仓将来承接外部写、或首个项目要求该动作，
+改动是两次行写入（落定与其拒绝）加一条行为向量 —— 不是新开产品线。
 
 ---
 
@@ -413,6 +437,10 @@ repository that consumes it — and the **scenario packs** come from the main re
 they live. The chain that once made this a **copy of a copy** is therefore gone for the protocol: the
 drift gate compares the snapshot against the contract itself, so the main repository falling behind the
 contract can no longer hide here either.
+
+One action in that snapshot's closed vocabulary has no producer here: `claim_settle` is accepted as a
+word but never written by this runtime. That boundary, and what would change it, is stated in
+**Contract coverage** above.
 
 ## Documentation
 
