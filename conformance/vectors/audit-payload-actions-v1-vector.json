@@ -1,0 +1,43 @@
+{
+  "vectorVersion": "v1",
+  "protocol": "audit-payload v5 — the closed action vocabulary",
+  "license": "Apache-2.0",
+  "note": "钉的是**动作闭集**本身：每一项 `in` 是一份最小合法载荷，`expect.legal` 说它在命名的 schema 下应被接受还是拒绝。v5 在 v4 的枚举上只加一个值 `claim_settle` —— 落定决定及其拒绝记在自己的动作下，而不是写在 `claim_release`（释放记录）下面，否则任何导出都会把一条落定读成一次释放。加性在形状上、不在语义上：`additionalProperties:false` 与封闭枚举意味着按 v4 校验的消费方会拒掉 `claim_settle` 载荷，故消费方须跟上版本；v4 的每一份载荷在 v5 下仍然合法。未声明的动作（例如曾备选的 `claim_reconcile`）仍被拒 —— 本次只开 `claim_settle` 这一个口。本向量不规定行上的 `status` 或散文，那些是产出方的事。\n\nThis pins the **closed action vocabulary** itself: each `in` is a minimal legal payload, and `expect.legal` says whether the named schema accepts or rejects it. v5 adds exactly one value to v4's enum, `claim_settle` — a settle decision and its refusal are recorded under their own act instead of under `claim_release`, which every export would otherwise read as a release. Additive in shape, not in semantics: the closed enum means a v4 consumer rejects a `claim_settle` payload, so consumers must follow the version; every v4 payload stays valid under v5. An undeclared action (such as the once-proposed `claim_reconcile`) is still rejected — only `claim_settle` was opened.",
+  "cases": [
+    {
+      "id": "v5-claim-settle",
+      "name": "v5 接受 `claim_settle`（落定记在自己的动作下）",
+      "schema": "schemas/v5/audit-payload.schema.json",
+      "in": { "userId": "42", "action": "claim_settle" },
+      "expect": { "legal": true }
+    },
+    {
+      "id": "v4-claim-settle",
+      "name": "v4 拒绝 `claim_settle`（封闭枚举；消费方须跟上版本）",
+      "schema": "schemas/v4/audit-payload.schema.json",
+      "in": { "userId": "42", "action": "claim_settle" },
+      "expect": { "legal": false }
+    },
+    {
+      "id": "v5-claim-release",
+      "name": "v5 仍接受 `claim_release`（释放与落定是两个动作）",
+      "schema": "schemas/v5/audit-payload.schema.json",
+      "in": { "userId": "42", "action": "claim_release" },
+      "expect": { "legal": true }
+    },
+    {
+      "id": "v4-claim-release",
+      "name": "v4 仍接受 `claim_release`（旧形态不动）",
+      "schema": "schemas/v4/audit-payload.schema.json",
+      "in": { "userId": "42", "action": "claim_release" },
+      "expect": { "legal": true }
+    },
+    {
+      "id": "v5-undeclared-action",
+      "name": "v5 拒绝未声明的动作（`claim_reconcile` 只是曾经的备选，没有开）",
+      "schema": "schemas/v5/audit-payload.schema.json",
+      "in": { "userId": "42", "action": "claim_reconcile" },
+      "expect": { "legal": false }
+    }
+  ]
+}

@@ -267,7 +267,7 @@ jobs:
           # 2026-11-28 抬到 v1.24.0，即带着证据包 v7 schema 及其 `/5`、`/6` 两份样例的那个发布。快照早已把
           # 这三个文件 vendor 进来，而本 pin 仍写着 v1.23.0，于是本作业把它们读成三个 extra。形状与上面那次相同：
           # 让它们可被 vendor 的正是「版本」，故抬起 pin 就是让两半重新一致的那一步。
-          ref: v1.25.0
+          ref: v1.26.0
           path: contract-repo
       # Scenario packs are not part of the contract, so they are still taken from where they live —
       # but at a version, not at `main`. Read at the branch tip, this gate's verdict for one commit
