@@ -196,11 +196,11 @@ jobs:
           # 重跑时校到不同的 packs —— 而这正是发布本该有的可复现性。抬它和抬上面那个契约 pin 同法：
           # 显式改这一行。
           #
-          # Raised together with ci.yml to v1.5.1 on 2026-11-29 — the two workflows pin one version;
+          # Raised together with ci.yml to v1.5.2 on 2026-12-08 — the two workflows pin one version;
           # see the note there.
           #
-          # 2026-11-29 与 ci.yml 一同抬到 v1.5.1 —— 两个工作流钉同一个版本；见那处的注解。
-          ref: v1.5.1
+          # 2026-12-08 与 ci.yml 一同抬到 v1.5.2 —— 两个工作流钉同一个版本；见那处的注解。
+          ref: v1.5.2
           path: main-repo
 
       - name: Vendored snapshot must match its sources
