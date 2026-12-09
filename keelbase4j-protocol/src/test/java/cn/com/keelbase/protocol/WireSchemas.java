@@ -120,6 +120,30 @@ public final class WireSchemas {
     }
 
     /**
+     * A frozen schema by its own {@code $id}, the way the contract indexes them.
+     *
+     * <p>The registry's {@code negativeSamples[].validUnder} names a schema this way rather than by
+     * file path, because a bare file name would collide across version trees — the v1
+     * {@code audit-action-report.schema.json} and the v3 one are different documents with different
+     * ids. A missing id fails loudly: a negative sample whose baseline does not resolve has not been
+     * proven to be an old shape at all, and must not be counted as a rejection.
+     *
+     * 按 schema **自己的 `$id`** 取冻结 schema，与契约索引它们的方式一致。
+     *
+     * <p>registry 的 {@code negativeSamples[].validUnder} 就是以这种方式指名 schema，而不是用文件路径：
+     * 裸文件名会在版本树之间撞车 —— v1 的 {@code audit-action-report.schema.json} 与 v3 的那份是不同的
+     * 文档、带着不同的 id。取不到 id 时**响亮地失败**：基准解不出来的负样例，根本没有被证明是旧形态，
+     * 不能算作一次拒绝。
+     */
+    public static Map<String, Object> schemaById(String id) {
+        Map<String, Object> named = BY_ID.get(id);
+        if (named == null) {
+            throw new IllegalStateException("no vendored schema carries the `$id` " + id);
+        }
+        return named;
+    }
+
+    /**
      * Validate a wire value against a frozen schema, recursively — see the class javadoc for what it
      * does and does not enforce.
      *
