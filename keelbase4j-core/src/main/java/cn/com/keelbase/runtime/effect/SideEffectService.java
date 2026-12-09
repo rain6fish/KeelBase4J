@@ -459,9 +459,16 @@ public class SideEffectService {
         }
     }
 
-    /** The arguments' own hash — what the console reads as {@code argsHash}. See {@link SideEffect}. */
+    /**
+     * The arguments' own hash — what the console reads as {@code argsHash}. See {@link SideEffect}.
+     * It uses the same order-free form as the key: two spellings of one call now name one write, so
+     * their digest must agree too.
+     *
+     * <p>参数自身的哈希 —— 控制台读作 {@code argsHash}，见 {@link SideEffect}。它与键用**同一个**
+     * 与顺序无关的形态：同一次调用的两种拼写现在指向同一次写，摘要也必须一致。
+     */
     static String argsHash(String argsJson) {
-        return sha256Hex(argsJson);
+        return sha256Hex(stableArgs(argsJson));
     }
 
     private static String sha256Hex(String s) {

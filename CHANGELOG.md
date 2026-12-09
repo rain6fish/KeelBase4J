@@ -23,7 +23,8 @@ Each version is written in two blocks — English first, then Chinese — marked
 - **The write key no longer depends on argument insertion order.** The claim/effect idempotency key is
   derived from a recursively sorted, lossless serialisation of the arguments (`CanonicalJson.stable`)
   instead of their insertion-ordered JSON, so one logical call reaches one key across JVMs and a retry
-  after a restart takes over the existing claim instead of writing again. Existing rows are not
+  after a restart takes over the existing claim instead of writing again. The console-facing args
+  digest uses the same stable form for new rows. Existing rows are not
   migrated — raw arguments were never stored, so keys cannot be recomputed; calls whose previous
   insertion order was already sorted keep the same key.
 
@@ -36,8 +37,8 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 - **写键不再依赖参数插入序。** 写声明/副作用的幂等键改由参数的递归排序、无损序列化
   （`CanonicalJson.stable`）推导，不再用插入序 JSON，于是同一次逻辑调用跨 JVM 得到同一个键，重启后
-  的重试会接管已有写声明、而不是再写一次。存量行不迁移 —— 原始参数从未落盘，键无法重算；旧插入序
-  本就有序的调用保持同一个键。
+  的重试会接管已有写声明、而不是再写一次。控制台读的参数摘要对新行使用同一个稳定形态。存量行不迁移
+  —— 原始参数从未落盘，键无法重算；旧插入序本就有序的调用保持同一个键。
 
 ## [0.1.22] - 2026-11-30
 
