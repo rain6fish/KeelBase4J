@@ -59,13 +59,16 @@ public class CoverageGaps {
             "packageHasStalledRevoke",
             "packageHasChatRow",
             "externalWriteTargetWithoutStatusQuery",
-            // AW-12: the two facts the record-review gaps read. This runtime writes no review
-            // receipts, so it never configures a reviewer and every row it writes stays unreviewed —
-            // the coverage statement says so instead of staying silent.
-            // AW-12：记录复核那两条缺口读取的两个事实。本运行时不写复核回执，故从不会配置复核人、它写下
-            // 的每一行都保持未复核 —— 覆盖声明如实说出来，而不是保持沉默。
+            // AW-12: the facts the record-review gaps read. This runtime writes no review receipts,
+            // so it never configures a reviewer and every row it writes stays unreviewed — the
+            // coverage statement says so instead of staying silent. It also declares no record class
+            // not applicable to review, so no row is ever exempt.
+            // AW-12：记录复核那几条缺口读取的事实。本运行时不写复核回执，故从不会配置复核人、它写下的
+            // 每一行都保持未复核 —— 覆盖声明如实说出来，而不是保持沉默。它也不声明任何记录类无需复核，
+            // 故没有任何一行被豁免。
             "recordReviewConfigured",
-            "packageHasUnreviewedRows");
+            "packageHasUnreviewedRows",
+            "packageHasNotApplicableRows");
 
     private static final Comparator<CoverageGap> DISPLAY_ORDER =
             Comparator.comparingInt(CoverageGap::severityRank).thenComparing(CoverageGap::id);
