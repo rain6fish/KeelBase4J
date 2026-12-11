@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: Apache-2.0
+package cn.com.keelbase.runtime;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import cn.com.keelbase.runtime.audit.AuditLog;
+import cn.com.keelbase.runtime.audit.AuditLogRepository;
+import cn.com.keelbase.runtime.audit.AuditTerminalOutbox;
+import cn.com.keelbase.runtime.audit.AuditTerminalOutboxRepository;
+import cn.com.keelbase.runtime.domain.FollowUp;
+import cn.com.keelbase.runtime.domain.FollowUpRepository;
+import cn.com.keelbase.runtime.effect.SideEffect;
+import cn.com.keelbase.runtime.effect.SideEffectRepository;
+import cn.com.keelbase.runtime.engine.ExecutionOutcome;
+import cn.com.keelbase.runtime.engine.GovernedExecutionEngine;
+import cn.com.keelbase.runtime.identity.Principal;
+import cn.com.keelbase.runtime.tool.AiTool;
+import cn.com.keelbase.runtime.tool.ToolParameter;
+import cn.com.keelbase.runtime.tool.ToolResult;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.ActiveProfiles;
+
+/**
+ * W44, option B, level 2: the business write, its effect and the terminal row's outbox record commit
+ * together, and a tool failure rolls all three back.
+ *
+ * <p>The rollback case is the reverse control. If the engine did not wrap the tool in the business
+ * transaction, `FollowUpRepository.saveAndFlush` would commit on its own and the write would survive
+ * the tool's failure — the test below would read one row and fail. The success case then shows the
+ * outbox payload the later drainer will append is the same sentence the inline append writes.
+ *
+ * W44，方案 B，第 2 档：业务写、它的副作用与终局行的 outbox 记录一起提交；工具失败时三者一起回滚。
+ *
+ * <p>回滚那条是反向对照。如果引擎没有把工具包进业务事务，`FollowUpRepository.saveAndFlush` 会自己提交，
+ * 于是写会在工具失败后存活 —— 下面的测试会读到一行、然后失败。成功那条则显示：后续排空端将要追加的 outbox
+ * 载荷，与内联追加写下的那句话是同一句。
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("test")
+class TheOutboxRowCommitsWithTheBusinessWriteTest {
+
+    private static final String TOOL = "probe_outbox_write";
+    private static final String RESULT_TYPE = "probe_outbox_write_result";
+    private static final long CUSTOMER = 9001L;
+
+    /** The tool writes and then throws, after the write has been flushed. */
+    private static final AtomicBoolean DIE_AFTER_WRITE = new AtomicBoolean();
+    /** The tool writes and returns a result with no id, so the effect cannot be recorded. */
+    private static final AtomicBoolean RETURN_WITHOUT_ID = new AtomicBoolean();
+
+    @Autowired
+    GovernedExecutionEngine engine;
+
+    @Autowired
+    AuditLogRepository auditLogs;
+
+    @Autowired
+    SideEffectRepository sideEffects;
+
+    @Autowired
+    FollowUpRepository followUps;
+
+    @Autowired
+    AuditTerminalOutboxRepository outbox;
+
+    @AfterEach
+    void resetSwitches() {
+        DIE_AFTER_WRITE.set(false);
+        RETURN_WITHOUT_ID.set(false);
+    }
+
+    @TestConfiguration
+    static class Probe {
+
+        @Bean
+        AiTool probeOutboxWriteTool(FollowUpRepository followUps) {
+            return new AiTool() {
+                @Override
+                public String name() {
+                    return TOOL;
+                }
+
+                @Override
+                public String description() {
+                    return "test double: a local write that must commit with its outbox row";
+                }
+
+                @Override
+                public String riskLevel() {
+                    return "R1";
+                }
+
+                @Override
+                public String resultType() {
+                    return RESULT_TYPE;
+                }
+
+                @Override
+                public List<ToolParameter> parameters() {
+                    return List.of(ToolParameter.optional("note", ToolParameter.STRING,
+                            "a value that makes two calls distinct"));
+                }
+
+                @Override
+                public ToolResult execute(Map<String, Object> args, Principal principal) {
+                    FollowUp row = followUps.saveAndFlush(new FollowUp(CUSTOMER,
+                            "outbox probe for " + principal.userId(), null, principal.userId()));
+                    if (DIE_AFTER_WRITE.get()) {
+                        throw new IllegalStateException("drill: died after the write");
+                    }
+                    if (RETURN_WITHOUT_ID.get()) {
+                        return ToolResult.ok(Map.of("note", "no id on purpose"));
+                    }
+                    return ToolResult.ok(Map.of("id", row.getId()));
+                }
+            };
+        }
+    }
+
+    /**
+     * The row and the outbox record are one commit, and the inline terminal append is the same
+     * sentence the outbox carries.
+     *
+     * 那一行与 outbox 记录是一次提交，而内联的终局追加与 outbox 带的句子相同。
+     */
+    @Test
+    void theOutboxRowCommitsWithTheBusinessWrite() {
+        String caller = "outbox-write-ok";
+        String conversation = "conv-outbox-ok";
+        Principal principal = new Principal(caller, "user");
+
+        ExecutionOutcome outcome = engine.execute(TOOL, Map.of("note", "ok"), principal, conversation);
+
+        assertEquals("executed", outcome.status());
+        assertEquals(1, followUps.findByOwnerUserIdAndDeletedAtIsNull(caller).size(),
+                "the business write landed");
+
+        SideEffect effect = sideEffects.findById(outcome.effectId()).orElseThrow();
+        String executionId = effect.getExecutionId();
+        assertNotNull(executionId, "the effect carries the execution id");
+
+        AuditTerminalOutbox row = outbox.findByExecutionId(executionId).orElseThrow();
+        assertEquals("pending", row.getStatus(), "level 2 enqueues; it does not drain yet");
+        assertEquals("executed", row.getOutcome());
+        assertFalse(row.isError());
+        assertEquals(TOOL, row.getTool());
+        assertEquals(caller, row.getUserId());
+        assertEquals(conversation, row.getConversationId());
+        assertNotNull(row.getCreatedAt());
+
+        List<AuditLog> chain = auditLogs.findByExecutionIdOrderByIdAsc(executionId);
+        assertEquals(List.of("attempted", "executed"),
+                chain.stream().map(AuditLog::getOutcome).toList(),
+                "the inline terminal append still happens");
+        AuditLog terminal = chain.get(1);
+        assertEquals(terminal.getDetail(), row.getDetail(),
+                "the outbox carries exactly the terminal row's sentence");
+        assertEquals(terminal.getOutcome(), row.getOutcome());
+    }
+
+    /**
+     * The write, the effect and the outbox row all roll back when the tool throws after writing; the
+     * attempt and the refusal stay on the chain.
+     *
+     * 工具在写完抛出时，业务写、副作用与 outbox 行一起回滚；尝试与拒绝留在链上。
+     */
+    @Test
+    void aToolFailureRollsTheWriteAndTheOutboxBack() {
+        DIE_AFTER_WRITE.set(true);
+        String caller = "outbox-write-die";
+        Principal principal = new Principal(caller, "user");
+
+        assertThrows(IllegalStateException.class,
+                () -> engine.execute(TOOL, Map.of("note", "die"), principal, "conv-outbox-die"));
+
+        assertEquals(0, followUps.findByOwnerUserIdAndDeletedAtIsNull(caller).size(),
+                "the business write rolled back with the transaction");
+        assertTrue(sideEffects.findByUserIdOrderByIdDesc(caller).isEmpty(),
+                "no effect committed");
+        assertTrue(outbox.findAll().stream().noneMatch(row -> caller.equals(row.getUserId())),
+                "no outbox row committed");
+
+        List<AuditLog> mine = auditLogs.findAllByOrderByIdAsc().stream()
+                .filter(row -> caller.equals(row.getUserId()))
+                .toList();
+        assertEquals(List.of("attempted", "refused"),
+                mine.stream().map(AuditLog::getOutcome).toList(),
+                "the attempt and the refusal are recorded outside the rolled-back transaction");
+    }
+
+    /**
+     * A success result with no id keeps the business write, records no effect, and still enqueues the
+     * failed terminal payload — the same shape the pre-outbox path writes inline.
+     *
+     * 成功结果却没有 id 时，业务写保留、不记副作用，但仍入队那条失败的终局载荷 —— 与 outbox 之前的路径
+     * 内联写下的形状相同。
+     */
+    @Test
+    void aWriteWithoutAResultIdKeepsTheWriteAndEnqueuesAFailedRow() {
+        RETURN_WITHOUT_ID.set(true);
+        String caller = "outbox-write-noid";
+        Principal principal = new Principal(caller, "user");
+
+        ExecutionOutcome outcome = engine.execute(TOOL, Map.of("note", "noid"), principal,
+                "conv-outbox-noid");
+
+        assertEquals("error", outcome.status());
+        assertNull(outcome.effectId());
+        assertEquals(1, followUps.findByOwnerUserIdAndDeletedAtIsNull(caller).size(),
+                "the write still commits: the tool ran and the result was not recordable");
+
+        AuditLog failed = auditLogs.findAllByOrderByIdAsc().stream()
+                .filter(row -> caller.equals(row.getUserId()) && "failed".equals(row.getOutcome()))
+                .findFirst().orElseThrow();
+        AuditTerminalOutbox row = outbox.findByExecutionId(failed.getExecutionId()).orElseThrow();
+        assertEquals("failed", row.getOutcome());
+        assertTrue(row.isError());
+        assertEquals(failed.getDetail(), row.getDetail(),
+                "the outbox carries the same failed sentence the inline append writes");
+    }
+}

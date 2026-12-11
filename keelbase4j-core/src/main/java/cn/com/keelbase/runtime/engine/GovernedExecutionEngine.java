@@ -4,6 +4,7 @@ package cn.com.keelbase.runtime.engine;
 import cn.com.keelbase.protocol.CanonicalJson;
 import cn.com.keelbase.protocol.ConfirmationLifecycle;
 import cn.com.keelbase.runtime.audit.AuditService;
+import cn.com.keelbase.runtime.audit.AuditTerminalOutboxService;
 import cn.com.keelbase.runtime.authz.RuleDeniedException;
 import cn.com.keelbase.runtime.effect.ResultIds;
 import cn.com.keelbase.runtime.effect.SideEffect;
@@ -31,9 +32,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -71,6 +76,18 @@ public class GovernedExecutionEngine {
     private final WriteClaimService claims;
     private final AuditService audit;
     private final ConfirmationWatchers watchers;
+    /**
+     * The level-2 outbox, and the transaction that makes the business write, its effect and the
+     * outbox row one commit. Both are optional: a hand-built engine keeps the published constructor's
+     * behaviour, and a tool that writes remotely is routed around the transaction (see
+     * {@link AiTool#writesWithinTransaction()}).
+     *
+     * 第 2 档的 outbox，以及让业务写、副作用与 outbox 行成为一次提交的那个事务。两者都是可选的：
+     * 手工构造的引擎保持已发布构造器的行为，而写远端的工具会绕开事务（见
+     * {@link AiTool#writesWithinTransaction()}）。
+     */
+    private final AuditTerminalOutboxService outbox;
+    private final TransactionTemplate businessTransaction;
 
     public GovernedExecutionEngine(
             ToolRegistry registry,
@@ -80,6 +97,20 @@ public class GovernedExecutionEngine {
             WriteClaimService claims,
             AuditService audit,
             ConfirmationWatchers watchers) {
+        this(registry, governance, confirmations, sideEffects, claims, audit, watchers, null, null);
+    }
+
+    @Autowired
+    public GovernedExecutionEngine(
+            ToolRegistry registry,
+            GovernanceService governance,
+            ConfirmationStore confirmations,
+            SideEffectService sideEffects,
+            WriteClaimService claims,
+            AuditService audit,
+            ConfirmationWatchers watchers,
+            ObjectProvider<AuditTerminalOutboxService> outbox,
+            ObjectProvider<PlatformTransactionManager> transactions) {
         this.registry = registry;
         this.governance = governance;
         this.confirmations = confirmations;
@@ -87,6 +118,9 @@ public class GovernedExecutionEngine {
         this.claims = claims;
         this.audit = audit;
         this.watchers = watchers;
+        this.outbox = outbox == null ? null : outbox.getIfUnique();
+        PlatformTransactionManager manager = transactions == null ? null : transactions.getIfUnique();
+        this.businessTransaction = manager == null ? null : new TransactionTemplate(manager);
     }
 
     /** Gate and (if allowed) execute a tool call. */
@@ -634,7 +668,6 @@ public class GovernedExecutionEngine {
         // 每次尝试一个 id，在任何行写下之前定下：intent 行最先要它，而这次执行后面的每一行都从这里取。
         // 它刻意**不**从调用的内容推导 —— 两次相同的调用就是两次尝试，必须能分开。审批路径由调用方传入，
         // 因为它自己那一行在本方法运行之前就已写下。
-        ToolResult result;
         boolean claimed = false;
         try {
             ExecutionOutcome reused = reuseIfAlreadyExecuted(tool, args, principal, conversationId,
@@ -657,12 +690,6 @@ public class GovernedExecutionEngine {
             // 也擦不掉这次尝试的记录。
             audit.append("tool_call", principal.userId(), tool.name() + " attempted", false, "attempted",
                     tool.name(), conversationId, authorization, executionId);
-            // A throw from here is **not** evidence that nothing was written: the tool is where the
-            // write happens, so it can write and then fail. What the catch does with that is split
-            // below — audited either way, released only when the failure proves it.
-            // 从这里抛出**不是**「什么都没写」的证据：工具正是写发生的地方，所以它可以写了才失败。catch 拿它做什么
-            // 在下面分成两半 —— 两边都审、只在失败**证明**了没落地时才释放。
-            result = tool.execute(args, principal);
         } catch (RuntimeException refused) {
             // The catch stays broad; the **release** is the half that narrows, and the two want
             // different things. Broad is right for the audit: filtering it down to the exception types
@@ -675,6 +702,52 @@ public class GovernedExecutionEngine {
             // 过滤成「今天恰好抛的那些类型」，会让**下一种**被静默漏掉——而它下面那一行正是为修这个而加的。收窄对
             // **释放**是对的：放走键等于告诉下一次尝试「你可以写」，那只在失败**证明**没落地时成立。见
             // `provesNothingLanded`。
+            if (claimed && provesNothingLanded(refused)) {
+                claims.release(principal, tool.name(), argsJson);
+            }
+            audit.append("tool_call", principal.userId(),
+                    tool.name() + " refused: " + refused.getMessage(), true, "refused", tool.name(),
+                    conversationId, null, executionId);
+            throw refused;
+        }
+        // The claim and the intent row keep their own transactions: an attempt must be recorded even
+        // when the business transaction below rolls back. A write that lands in this datasource then
+        // runs inside one transaction with its effect and the outbox row; a remote write and a read
+        // keep the pre-outbox path.
+        //
+        // 占位与 intent 行保持各自的事务：即便下面的业务事务回滚，这次尝试也必须已经记下。落在这个数据源里
+        // 的写，随后与它的副作用和 outbox 行在同一个事务里执行；远端写与读保持 outbox 之前的路径。
+        if (claimed && tool.writesWithinTransaction()
+                && businessTransaction != null && outbox != null) {
+            return runInBusinessTransaction(tool, args, argsJson, principal, conversationId,
+                    authorization, executionId);
+        }
+        return runAfterCommitlessExecution(tool, args, argsJson, principal, conversationId,
+                authorization, executionId, claimed);
+    }
+
+    /**
+     * The pre-outbox execution path: the tool, the effect, the settle and the terminal append each
+     * commit on their own. Kept for a hand-built engine, for a read, and for a write whose effect
+     * lands on a remote system — the transaction that opens around the tool would buy no atomicity
+     * there and would hold a connection for the whole call.
+     *
+     * 没接 outbox 的执行路径：工具、副作用、落定与终局追加各自提交。留给手工构造的引擎、读、以及副作用落在
+     * 远端系统上的写 —— 在那里把工具包进事务既不换来原子性，又会在整个调用期间占着一个连接。
+     */
+    private ExecutionOutcome runAfterCommitlessExecution(AiTool tool, Map<String, Object> args,
+                                                         String argsJson, Principal principal,
+                                                         String conversationId, String authorization,
+                                                         String executionId, boolean claimed) {
+        ToolResult result;
+        try {
+            // A throw from here is **not** evidence that nothing was written: the tool is where the
+            // write happens, so it can write and then fail. What the catch does with that is split
+            // below — audited either way, released only when the failure proves it.
+            // 从这里抛出**不是**「什么都没写」的证据：工具正是写发生的地方，所以它可以写了才失败。catch 拿它做什么
+            // 在下面分成两半 —— 两边都审、只在失败**证明**了没落地时才释放。
+            result = tool.execute(args, principal);
+        } catch (RuntimeException refused) {
             if (claimed && provesNothingLanded(refused)) {
                 claims.release(principal, tool.name(), argsJson);
             }
@@ -706,10 +779,7 @@ public class GovernedExecutionEngine {
                 //
                 // 领取**刻意既不 settle 也不 release**：工具跑过了，写就可能已落地，而键必须留到租约跑完
                 //（见上面那条释放规则）。
-                audit.append("tool_call", principal.userId(),
-                        tool.name() + " -> fail: the tool declared result type '" + tool.resultType()
-                                + "' but returned no result id, so the effect cannot be recorded — the"
-                                + " contract requires one and the ledger will not store null",
+                audit.append("tool_call", principal.userId(), noResultIdDetail(tool),
                         true, "failed", tool.name(), conversationId, null, executionId);
                 return new ExecutionOutcome("error", null, null, null,
                         "no result id: the tool returned no id, so the effect could not be recorded");
@@ -737,6 +807,140 @@ public class GovernedExecutionEngine {
         return result.success()
                 ? ExecutionOutcome.executed(result.data(), effectId)
                 : new ExecutionOutcome("error", null, null, null, result.error());
+    }
+
+    /**
+     * Level 2 of W17: the business write, its effect and the terminal row's outbox record commit in
+     * one transaction; the terminal row itself is still appended inline afterwards.
+     *
+     * <p><b>Why the terminal append stays outside.</b> Appending it inside would put the single global
+     * `audit_chain_head` lock at the tail of every business transaction — the cost option A of the W44
+     * ADR names. The outbox row is the durable correlation; the append remains best-effort, and a
+     * crash between the commit and the append leaves a row a recovery worker can drain.
+     *
+     * <p><b>Failure split.</b> A tool failure rolls the whole transaction back and is handled exactly
+     * as the pre-outbox path handles it: a `refused` row outside the transaction, and a claim released
+     * only when the failure proves nothing landed. A bookkeeping failure (effect, outbox, settle)
+     * propagates without a `refused` row, as it did before — but now it also rolls the business write
+     * back, which is the cost of making the record atomic with it.
+     *
+     * W17 的第 2 档：业务写、它的副作用与终局行的 outbox 记录在同一个事务里提交；终局行本身仍在其后内联追加。
+     *
+     * <p>**为什么终局追加留在事务外。** 把它放进去，等于把全局唯一的 `audit_chain_head` 锁放在每一笔业务事务
+     * 的尾部 —— 正是 W44 ADR 里方案 A 的代价。outbox 行才是持久关联；追加仍是尽力而为，而提交与追加之间崩溃时
+     * 留下一行可供恢复端排空的记录。
+     *
+     * <p>**失败的分野。** 工具失败会回滚整个事务，并与 outbox 之前的路径完全一样地处理：事务外一条 `refused`
+     * 行，且只在失败**证明**没落地时释放占位。记账失败（副作用、outbox、落定）照旧不写 `refused` 行、直接抛给
+     * 调用方 —— 但它现在还会回滚业务写，这正是「让记录与写原子」的代价。
+     */
+    private ExecutionOutcome runInBusinessTransaction(AiTool tool, Map<String, Object> args,
+                                                      String argsJson, Principal principal,
+                                                      String conversationId, String authorization,
+                                                      String executionId) {
+        WriteOutcome write;
+        try {
+            write = businessTransaction.execute(status -> {
+                ToolResult result;
+                try {
+                    result = tool.execute(args, principal);
+                } catch (RuntimeException failed) {
+                    throw new ToolExecutionFailed(failed);
+                }
+                if (result.success() && tool.resultType() != null) {
+                    String resultId = resultId(result.data());
+                    if (resultId == null) {
+                        String detail = noResultIdDetail(tool);
+                        // The inline terminal row for this case carries no authorization basis; the
+                        // outbox payload mirrors it, so a later drainer writes the same row.
+                        //
+                        // 这一情形的内联终局行不带授权依据；outbox 载荷照抄它，好让后续排空端写下同一行。
+                        enqueue(executionId, principal, tool, conversationId, null,
+                                detail, true, "failed");
+                        // The claim is deliberately neither settled nor released: the tool ran, so
+                        // the write may have landed; see the long note in the pre-outbox path.
+                        //
+                        // 领取刻意既不 settle 也不 release：工具跑过了，写就可能已落地；见 outbox 之前
+                        // 那条路径上的长注。
+                        return new WriteOutcome(result, null, true, detail, true, "failed");
+                    }
+                    SideEffect effect = sideEffects.record(principal, tool.name(), tool.resultType(),
+                            resultId, argsJson, tool.revokeClass(), result.beforeSnapshot(),
+                            result.data() == null ? null : CanonicalJson.json(result.data()),
+                            conversationId, executionId);
+                    String detail = tool.name() + " -> ok";
+                    enqueue(executionId, principal, tool, conversationId, authorization,
+                            detail, false, "executed");
+                    claims.settle(principal, tool.name(), argsJson, effect.getId());
+                    return new WriteOutcome(result, effect.getId(), false, detail, false, "executed");
+                }
+                String detail = tool.name() + " -> "
+                        + (result.success() ? "ok" : "fail: " + result.error());
+                boolean error = !result.success();
+                String outcome = result.success() ? "executed" : "failed";
+                enqueue(executionId, principal, tool, conversationId, authorization,
+                        detail, error, outcome);
+                claims.settle(principal, tool.name(), argsJson, null);
+                return new WriteOutcome(result, null, false, detail, error, outcome);
+            });
+        } catch (ToolExecutionFailed failed) {
+            RuntimeException cause = failed.cause();
+            if (provesNothingLanded(cause)) {
+                claims.release(principal, tool.name(), argsJson);
+            }
+            audit.append("tool_call", principal.userId(),
+                    tool.name() + " refused: " + cause.getMessage(), true, "refused", tool.name(),
+                    conversationId, null, executionId);
+            throw cause;
+        }
+        audit.append("tool_call", principal.userId(), write.detail(), write.error(), write.outcome(),
+                tool.name(), conversationId, write.noResultId() ? null : authorization, executionId);
+        if (write.noResultId()) {
+            return new ExecutionOutcome("error", null, null, null,
+                    "no result id: the tool returned no id, so the effect could not be recorded");
+        }
+        return write.result().success()
+                ? ExecutionOutcome.executed(write.result().data(), write.effectId())
+                : new ExecutionOutcome("error", null, null, null, write.result().error());
+    }
+
+    private void enqueue(String executionId, Principal principal, AiTool tool, String conversationId,
+                         String authorization, String detail, boolean error, String outcome) {
+        outbox.enqueue(executionId, "tool_call", principal.userId(), detail, error, outcome,
+                tool.name(), conversationId, authorization);
+    }
+
+    private static String noResultIdDetail(AiTool tool) {
+        return tool.name() + " -> fail: the tool declared result type '" + tool.resultType()
+                + "' but returned no result id, so the effect cannot be recorded — the"
+                + " contract requires one and the ledger will not store null";
+    }
+
+    /** What the business transaction produced, carried out of the lambda to the terminal append. */
+    private record WriteOutcome(ToolResult result, Long effectId, boolean noResultId,
+                                String detail, boolean error, String outcome) {
+    }
+
+    /**
+     * Tells the outer catch that the transaction rolled back because the tool threw, not because a
+     * bookkeeping write failed. The two have different audit shapes: the tool's failure gets a
+     * `refused` row, the bookkeeping failure does not.
+     *
+     * 告诉外层 catch：事务回滚是因为**工具**抛了，而不是某笔记账写失败。两者审计形状不同：工具失败写一条
+     * `refused` 行，记账失败不写。
+     */
+    private static final class ToolExecutionFailed extends RuntimeException {
+
+        private final RuntimeException cause;
+
+        private ToolExecutionFailed(RuntimeException cause) {
+            super(cause.getMessage(), cause, false, false);
+            this.cause = cause;
+        }
+
+        private RuntimeException cause() {
+            return cause;
+        }
     }
 
     /**

@@ -218,6 +218,16 @@ public class SideEffectService {
      * 既有行，就**原样**返回 —— **不覆盖它的执行 id**。id 属于**真正写下**这个 effect 的那次执行；此刻来问的
      * 是一次**复用**，它自己的 id 记在它自己的审计行上。在这里改写它，等于在一条什么都没写的路径上，给一次
      * **已经发生**的写重新贴标签。
+     *
+     * <p><b>Inside the engine's business transaction</b> (W44 level 2), the lookup below and the
+     * claim taken before the call make a conflict on this key unreachable: only the claim holder
+     * reaches here, and a prior effect would have been reused before the claim. If a conflict still
+     * occurs, the transaction rolls back rather than re-reading a poisoned persistence context — the
+     * price of making the effect atomic with the business write.
+     *
+     * <p>**在引擎的业务事务里**（W44 第 2 档），下面的查找与调用前取得的占位让这个键上的冲突不可达：
+     * 只有占位持有者会走到这里，而既有的 effect 会在占位之前被复用。若冲突仍然发生，事务会回滚，而不是在
+     * 被毒化的持久化上下文里重读 —— 这是让 effect 与业务写原子的代价。
      */
     public SideEffect record(Principal principal, String toolName, String resultType, String resultId,
                              String argsJson, String revokeClass, String beforeSnapshot,
