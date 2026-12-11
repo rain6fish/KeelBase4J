@@ -4,6 +4,7 @@ package cn.com.keelbase.runtime.engine;
 import cn.com.keelbase.protocol.CanonicalJson;
 import cn.com.keelbase.protocol.ConfirmationLifecycle;
 import cn.com.keelbase.runtime.audit.AuditService;
+import cn.com.keelbase.runtime.audit.AuditTerminalOutbox;
 import cn.com.keelbase.runtime.audit.AuditTerminalOutboxService;
 import cn.com.keelbase.runtime.authz.RuleDeniedException;
 import cn.com.keelbase.runtime.effect.ResultIds;
@@ -779,12 +780,26 @@ public class GovernedExecutionEngine {
             // 在下面分成两半 —— 两边都审、只在失败**证明**了没落地时才释放。
             result = tool.execute(args, principal);
         } catch (RuntimeException refused) {
+            // A remote-declared write that failed cannot be classified: the call left this process,
+            // so the write may have landed on the other side. Recording `refused` (a governance
+            // decision) or `failed` (an execution that broke) would both claim knowledge the runtime
+            // does not have. The terminal outcome is `unknown`: an operator decides, and the same
+            // call is not retried on the assumption that the first attempt did nothing.
+            //
+            // 声明为远端的写失败时无法归类：调用已经离开本进程，写可能在对面落地了。记成 `refused`（治理裁决）
+            // 或 `failed`（跑过、坏了）都等于声称运行时并不掌握的知识。终局结局是 `unknown`：由运维决定，
+            // 同一次调用不得按「第一次什么都没做」的假设重试。
+            boolean ambiguousRemoteWrite = !tool.writesWithinTransaction() && tool.resultType() != null
+                    && !provesNothingLanded(refused);
             if (claimed && provesNothingLanded(refused)) {
                 claims.release(principal, tool.name(), argsJson);
             }
             audit.append("tool_call", principal.userId(),
-                    tool.name() + " refused: " + refused.getMessage(), true, "refused", tool.name(),
-                    conversationId, null, executionId);
+                    tool.name() + (ambiguousRemoteWrite ? " -> unknown: " : " refused: ")
+                            + refused.getMessage(),
+                    true,
+                    ambiguousRemoteWrite ? AuditTerminalOutbox.OUTCOME_UNKNOWN : "refused",
+                    tool.name(), conversationId, null, executionId);
             throw refused;
         }
         Long effectId = null;

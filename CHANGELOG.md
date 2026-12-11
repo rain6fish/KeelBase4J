@@ -14,7 +14,29 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 **English**
 
+### Added
+
+- **Stage 3 of the W44 outbox: the drain guards, without the drainer.** `AuditTerminalOutboxService`
+  now provides the pre-flight a level-3 drainer needs. `markAlreadyTerminalAsDispatched()` and
+  `markDispatchedIfTerminal(...)` find an execution's inline terminal row by `execution_id` and mark
+  the outbox row dispatched instead of appending a second one; `drainable(now, limit)` returns due
+  rows only, is empty under `audit.granularity=off`, and never returns a row already on the chain;
+  `purgeDispatchedBefore(...)` / `purgeDispatched(...)` bound the transport table (default seven
+  days) without touching pending, sending or dead rows. No scheduler is added; the operator runbook
+  is in `application.properties`.
+
+- **A terminal `unknown` outcome for an ambiguous remote write.** When a tool that declares
+  `writesWithinTransaction() == false` fails with an error that does not prove nothing landed, the
+  terminal audit row says `unknown` instead of claiming `refused`. The write may have landed; the
+  claim stays held, and the same call is not retried on the assumption that it did nothing. The value
+  is not yet in the vendored outcome vocabulary (`ai-audit-log-outcome-v3-vector.json`); adding it to
+  the frozen contract is a separate deliverable in the contract repository.
+
 ### Changed
+
+- **V19 (`audit_terminal_outbox`) and the level-2 behaviour it carries.** The migration is additive
+  in all three dialects. A bookkeeping failure (effect, outbox row, settle) now rolls the local
+  business write back; `keelbase.audit.terminal.mode=inline` restores the pre-outbox boundaries.
 
 - **The development line opens at `0.1.23-SNAPSHOT` after v0.1.22.** A post-release CI gate now
   requires `main` to be ahead of the latest release tag and the reactor version to be a SNAPSHOT
@@ -22,7 +44,25 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 **中文**
 
+### 新增
+
+- **W44 outbox 第 3 档：排空守卫，不含排空端。** `AuditTerminalOutboxService` 现在提供第 3 档排空端
+  所需的前置检查。`markAlreadyTerminalAsDispatched()` 与 `markDispatchedIfTerminal(...)` 按
+  `execution_id` 找到一次执行的内联终局行，把 outbox 行标成已派发，而不是补写第二条；`drainable(now,
+  limit)` 只返回到期行，在 `audit.granularity=off` 下为空，且绝不返回已在链上的行；
+  `purgeDispatchedBefore(...)` / `purgeDispatched(...)` 给传输表封顶（默认七天），不碰 pending、
+  sending 与 dead 行。没有新增调度器；运维说明写在 `application.properties`。
+
+- **歧义远端写的终局 `unknown`。** 声明 `writesWithinTransaction() == false` 的工具以「不能证明什么都没
+  落地」的错误失败时，终局审计行写 `unknown`，而不是声称 `refused`。写可能已经落地；占位继续被持有，不得按
+  「第一次什么都没做」的假设重试同一次调用。该值还不在 vendored 的结局词表
+  （`ai-audit-log-outcome-v3-vector.json`）里；把它加进冻结契约是契约仓里另一项交付。
+
 ### 变更
+
+- **V19（`audit_terminal_outbox`）与它承载的第 2 档行为。** 迁移在三个方言上都是加性的。记账失败
+  （副作用、outbox 行、落定）现在会回滚本地业务写；`keelbase.audit.terminal.mode=inline` 恢复 outbox
+  之前的边界。
 
 - **开发线在 v0.1.22 之后开于 `0.1.23-SNAPSHOT`。** 新增发布后 CI 门禁：`main` 必须领先最新发布
   tag，且 reactor 版本是高于该发布版本的 SNAPSHOT；发布后未 bump 的树保持红。

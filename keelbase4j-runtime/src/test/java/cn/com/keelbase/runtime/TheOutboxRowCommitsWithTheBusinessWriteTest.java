@@ -334,9 +334,12 @@ class TheOutboxRowCommitsWithTheBusinessWriteTest {
 
     /**
      * A remote-declared tool that throws after writing proves the transaction is not applied: the
-     * write survives and the refusal is recorded.
+     * write survives. The terminal outcome is {@code unknown}, not {@code refused}: the call left
+     * the process, so whether the write landed is exactly what the runtime cannot say (W44 stage 3,
+     * decision 3).
      *
-     * 声明远端写的工具写完再抛，证明事务没有施加：写存活，拒绝被记下。
+     * 声明远端写的工具写完再抛，证明事务没有施加：写存活。终局结局是 `unknown`、不是 `refused`：调用
+     * 已经离开本进程，写有没有落地正是运行时说不准的那件事（W44 第 3 档，裁决 3）。
      */
     @Test
     void aRemoteToolThatThrowsAfterWritingKeepsTheWrite() {
@@ -354,8 +357,16 @@ class TheOutboxRowCommitsWithTheBusinessWriteTest {
         List<AuditLog> mine = auditLogs.findAllByOrderByIdAsc().stream()
                 .filter(row -> caller.equals(row.getUserId()))
                 .toList();
-        assertEquals(List.of("attempted", "refused"),
-                mine.stream().map(AuditLog::getOutcome).toList());
+        assertEquals(List.of("attempted", "unknown"),
+                mine.stream().map(AuditLog::getOutcome).toList(),
+                "the attempt and the ambiguous outcome are recorded");
+        AuditLog ambiguous = mine.get(1);
+        assertTrue(ambiguous.getDetail().contains("unknown"),
+                "the sentence says the outcome is unknown: " + ambiguous.getDetail());
+        assertEquals(List.of("attempted", "unknown"),
+                auditLogs.findByExecutionIdOrderByIdAsc(ambiguous.getExecutionId()).stream()
+                        .map(AuditLog::getOutcome).toList(),
+                "and the row reads back by execution id");
     }
 
     /**
