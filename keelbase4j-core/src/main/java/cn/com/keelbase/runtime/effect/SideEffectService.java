@@ -19,6 +19,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -212,6 +213,12 @@ public class SideEffectService {
      * audit rows. Rewriting it here would relabel a write that already happened, on a path that wrote
      * nothing.
      *
+     * <p><b>Inside the engine's business transaction</b> (W44 level 2), the lookup below and the
+     * claim taken before the call make a conflict on this key unreachable: only the claim holder
+     * reaches here, and a prior effect would have been reused before the claim. If a conflict still
+     * occurs, the violation is rethrown and the transaction rolls back, rather than re-reading a
+     * poisoned persistence context — the price of making the effect atomic with the business write.
+     *
      * 同上，另加写下这个 effect 的**执行** —— 正是它把本行与那次尝试的 intent 行、结果行配到一起。
      *
      * <p>做成**重载**，理由与上面那个短重载相同：这个类住在一个**已发布**的 artifact 里。内容推导的查找若找到
@@ -219,15 +226,9 @@ public class SideEffectService {
      * 是一次**复用**，它自己的 id 记在它自己的审计行上。在这里改写它，等于在一条什么都没写的路径上，给一次
      * **已经发生**的写重新贴标签。
      *
-     * <p><b>Inside the engine's business transaction</b> (W44 level 2), the lookup below and the
-     * claim taken before the call make a conflict on this key unreachable: only the claim holder
-     * reaches here, and a prior effect would have been reused before the claim. If a conflict still
-     * occurs, the transaction rolls back rather than re-reading a poisoned persistence context — the
-     * price of making the effect atomic with the business write.
-     *
      * <p>**在引擎的业务事务里**（W44 第 2 档），下面的查找与调用前取得的占位让这个键上的冲突不可达：
-     * 只有占位持有者会走到这里，而既有的 effect 会在占位之前被复用。若冲突仍然发生，事务会回滚，而不是在
-     * 被毒化的持久化上下文里重读 —— 这是让 effect 与业务写原子的代价。
+     * 只有占位持有者会走到这里，而既有的 effect 会在占位之前被复用。若冲突仍然发生，违例会被重新抛出、
+     * 事务回滚，而不是在被毒化的持久化上下文里重读 —— 这是让 effect 与业务写原子的代价。
      */
     public SideEffect record(Principal principal, String toolName, String resultType, String resultId,
                              String argsJson, String revokeClass, String beforeSnapshot,
@@ -242,9 +243,19 @@ public class SideEffectService {
                     key, principal.userId(), toolName, resultType, resultId, revokeClass,
                     argsHash(argsJson), beforeSnapshot, afterSnapshot, conversationId, executionId));
         } catch (DataIntegrityViolationException race) {
-            // A concurrent call with the same key won. The effect exists, so this call is a skip, not
-            // a failure — return the winner's row. If the re-read finds nothing the violation was
-            // something other than this key, and the original failure stands.
+            // Inside the engine's business transaction the re-read below would run on a persistence
+            // context the failed flush already poisoned, and the transaction is effectively
+            // rollback-only; the honest answer there is the violation itself, so the business write
+            // rolls back with the effect (the cost stated for level 2). Outside a transaction the
+            // re-read is still safe and is what makes a concurrent same-key call a skip, not a
+            // failure.
+            //
+            // 在引擎的业务事务里，下面那次重读会跑在失败 flush 已经毒化的持久化上下文上，事务实际已是
+            // rollback-only；那里诚实的答案是把这个违例原样抛出，让业务写随 effect 一起回滚（第 2 档写明的
+            // 代价）。不在事务里时，重读仍然安全，也正是它把一次并发的同键调用变成「跳过」而不是「失败」。
+            if (TransactionSynchronizationManager.isActualTransactionActive()) {
+                throw race;
+            }
             return repository.findByIdempotencyKey(key).orElseThrow(() -> race);
         }
     }

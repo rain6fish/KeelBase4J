@@ -32,8 +32,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -68,6 +72,7 @@ public class GovernedExecutionEngine {
     //
     // 本类写下的快照，用这一个读取器读回。mapper 线程安全，故一个实例够所有调用方用。
     private static final JsonMapper SNAPSHOTS = JsonMapper.builder().build();
+    private static final Logger LOG = LoggerFactory.getLogger(GovernedExecutionEngine.class);
 
     private final ToolRegistry registry;
     private final GovernanceService governance;
@@ -82,12 +87,19 @@ public class GovernedExecutionEngine {
      * behaviour, and a tool that writes remotely is routed around the transaction (see
      * {@link AiTool#writesWithinTransaction()}).
      *
+     * <p>{@code keelbase.audit.terminal.mode=inline} disables both the transaction and the enqueue,
+     * restoring the pre-outbox boundaries without a code change; the default is {@code outbox}.
+     *
      * 第 2 档的 outbox，以及让业务写、副作用与 outbox 行成为一次提交的那个事务。两者都是可选的：
      * 手工构造的引擎保持已发布构造器的行为，而写远端的工具会绕开事务（见
      * {@link AiTool#writesWithinTransaction()}）。
+     *
+     * <p>`keelbase.audit.terminal.mode=inline` 同时关掉事务与入队，无需改代码即恢复 outbox 之前的边界；
+     * 默认是 `outbox`。
      */
     private final AuditTerminalOutboxService outbox;
     private final TransactionTemplate businessTransaction;
+    private final boolean outboxEnabled;
 
     public GovernedExecutionEngine(
             ToolRegistry registry,
@@ -97,7 +109,8 @@ public class GovernedExecutionEngine {
             WriteClaimService claims,
             AuditService audit,
             ConfirmationWatchers watchers) {
-        this(registry, governance, confirmations, sideEffects, claims, audit, watchers, null, null);
+        this(registry, governance, confirmations, sideEffects, claims, audit, watchers, null, null,
+                "outbox");
     }
 
     @Autowired
@@ -110,7 +123,8 @@ public class GovernedExecutionEngine {
             AuditService audit,
             ConfirmationWatchers watchers,
             ObjectProvider<AuditTerminalOutboxService> outbox,
-            ObjectProvider<PlatformTransactionManager> transactions) {
+            ObjectProvider<PlatformTransactionManager> transactions,
+            @Value("${keelbase.audit.terminal.mode:outbox}") String terminalMode) {
         this.registry = registry;
         this.governance = governance;
         this.confirmations = confirmations;
@@ -119,7 +133,24 @@ public class GovernedExecutionEngine {
         this.audit = audit;
         this.watchers = watchers;
         this.outbox = outbox == null ? null : outbox.getIfUnique();
-        PlatformTransactionManager manager = transactions == null ? null : transactions.getIfUnique();
+        String mode = terminalMode == null ? "outbox" : terminalMode.trim();
+        if (!"outbox".equalsIgnoreCase(mode) && !"inline".equalsIgnoreCase(mode)) {
+            throw new IllegalArgumentException("keelbase.audit.terminal.mode must be 'outbox' or"
+                    + " 'inline', got '" + terminalMode + "'");
+        }
+        this.outboxEnabled = "outbox".equalsIgnoreCase(mode);
+        PlatformTransactionManager manager;
+        try {
+            manager = transactions == null ? null : transactions.getIfAvailable();
+        } catch (NoUniqueBeanDefinitionException ambiguous) {
+            throw new IllegalStateException("the governed write needs one transaction manager; several"
+                    + " are registered and none is primary — mark the governed datasource's manager"
+                    + " primary or bind it explicitly", ambiguous);
+        }
+        if (manager == null && this.outbox != null && this.outboxEnabled) {
+            LOG.warn("the level-2 outbox is present but no transaction manager resolved; local writes"
+                    + " keep the pre-outbox boundaries");
+        }
         this.businessTransaction = manager == null ? null : new TransactionTemplate(manager);
     }
 
@@ -717,7 +748,7 @@ public class GovernedExecutionEngine {
         //
         // 占位与 intent 行保持各自的事务：即便下面的业务事务回滚，这次尝试也必须已经记下。落在这个数据源里
         // 的写，随后与它的副作用和 outbox 行在同一个事务里执行；远端写与读保持 outbox 之前的路径。
-        if (claimed && tool.writesWithinTransaction()
+        if (outboxEnabled && claimed && tool.writesWithinTransaction()
                 && businessTransaction != null && outbox != null) {
             return runInBusinessTransaction(tool, args, argsJson, principal, conversationId,
                     authorization, executionId);
@@ -916,7 +947,11 @@ public class GovernedExecutionEngine {
                 + " contract requires one and the ledger will not store null";
     }
 
-    /** What the business transaction produced, carried out of the lambda to the terminal append. */
+    /**
+     * What the business transaction produced, carried out of the lambda to the terminal append.
+     *
+     * 业务事务的产物，从 lambda 里带出来交给终局追加。
+     */
     private record WriteOutcome(ToolResult result, Long effectId, boolean noResultId,
                                 String detail, boolean error, String outcome) {
     }

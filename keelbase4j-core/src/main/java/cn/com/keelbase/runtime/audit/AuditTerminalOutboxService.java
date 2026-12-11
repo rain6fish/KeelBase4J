@@ -41,7 +41,11 @@ public class AuditTerminalOutboxService {
                 outcome, tool, conversationId, authorizationBasis, Instant.now()));
     }
 
-    /** The row one execution enqueued, if it has one. */
+    /**
+     * The row one execution enqueued, if it has one.
+     *
+     * 一次执行入队的那一行，若有。
+     */
     public Optional<AuditTerminalOutbox> findByExecutionId(String executionId) {
         return repository.findByExecutionId(executionId);
     }
