@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package cn.com.keelbase.runtime.effect;
 
+import cn.com.keelbase.protocol.CanonicalJson;
+import cn.com.keelbase.protocol.Json;
 import cn.com.keelbase.runtime.audit.AuditService;
 import cn.com.keelbase.runtime.domain.FollowUp;
 import cn.com.keelbase.runtime.domain.FollowUpRepository;
@@ -421,13 +423,45 @@ public class SideEffectService {
         followUps.save(target);
     }
 
+    /**
+     * The key a claim and its effect share. The arguments are put in their order-free form first:
+     * the key must describe the call, not the iteration order of the map that carried it — otherwise
+     * two spellings of one logical call take two keys, and a retry after a restart writes again.
+     *
+     * <p>This is the single point every key derivation passes through ({@code WriteClaimService.keyFor}
+     * delegates here, and claim, settle, release, reuse and record all use one of the two), so a host
+     * calling {@link #record} or {@link #existingFor} directly cannot bypass the normalisation.
+     *
+     * <p>写声明与副作用共用的键。求哈希前先把参数换成**与顺序无关**的形态：键要描述这次调用，而不是
+     * 承载它的 map 的迭代序 —— 否则同一次逻辑调用的两种拼写会拿到两个键，重启后的重试会再写一次。
+     *
+     * <p>**每一条键推导都经过这里**（{@code WriteClaimService.keyFor} 委托本方法，claim、settle、
+     * release、复用与 record 用的都是这两者之一），故宿主直接调 {@link #record} 或 {@link #existingFor}
+     * 也绕不过这次规范化。
+     */
     static String idempotencyKey(String userId, String toolName, String argsJson) {
-        return sha256Hex(userId + ":" + toolName + ":" + argsJson);
+        return sha256Hex(userId + ":" + toolName + ":" + stableArgs(argsJson));
+    }
+
+    /**
+     * The arguments in their order-free form. A string that is not JSON is kept as it is: this
+     * method is also reached from host-facing entry points that handed in text, and an input that
+     * could be hashed before must not start throwing here.
+     *
+     * <p>参数的与顺序无关形态。不是 JSON 的串原样保留：本方法也会被宿主入口以文本到达，过去能求哈希的
+     * 输入不该从此在这里抛异常。
+     */
+    private static String stableArgs(String argsJson) {
+        try {
+            return CanonicalJson.stable(Json.parse(argsJson));
+        } catch (RuntimeException notJson) {
+            return argsJson;
+        }
     }
 
     /** The arguments' own hash — what the console reads as {@code argsHash}. See {@link SideEffect}. */
     static String argsHash(String argsJson) {
-        return sha256Hex(argsJson);
+        return sha256Hex(stableArgs(argsJson));
     }
 
     private static String sha256Hex(String s) {
