@@ -115,9 +115,11 @@ class TheOutboxCanBeTurnedOffTest {
 
     /**
      * In inline mode the write is not wrapped, so a throw after it cannot roll it back, and nothing
-     * is enqueued.
+     * is enqueued. The outcome is {@code unknown}, not {@code refused}: the write may have landed,
+     * exactly as for a remote-declared tool (W44 stage 3, decision 3).
      *
-     * inline 模式下写不被事务包住，故写完之后再抛也回滚不了它，同时不入队。
+     * inline 模式下写不被事务包住，故写完之后再抛也回滚不了它，同时不入队。结局是 `unknown`、不是
+     * `refused`：写可能已经落地，与声明远端的工具同理（W44 第 3 档，裁决 3）。
      */
     @Test
     void inlineModeRestoresThePreOutboxBoundaries() {
@@ -136,7 +138,7 @@ class TheOutboxCanBeTurnedOffTest {
         List<AuditLog> mine = auditLogs.findAllByOrderByIdAsc().stream()
                 .filter(row -> caller.equals(row.getUserId()))
                 .toList();
-        assertEquals(List.of("attempted", "refused"),
+        assertEquals(List.of("attempted", "unknown"),
                 mine.stream().map(AuditLog::getOutcome).toList());
     }
 }

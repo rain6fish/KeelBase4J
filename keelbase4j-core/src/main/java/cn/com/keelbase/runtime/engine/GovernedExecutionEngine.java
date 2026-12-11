@@ -780,25 +780,26 @@ public class GovernedExecutionEngine {
             // 在下面分成两半 —— 两边都审、只在失败**证明**了没落地时才释放。
             result = tool.execute(args, principal);
         } catch (RuntimeException refused) {
-            // A remote-declared write that failed cannot be classified: the call left this process,
-            // so the write may have landed on the other side. Recording `refused` (a governance
-            // decision) or `failed` (an execution that broke) would both claim knowledge the runtime
-            // does not have. The terminal outcome is `unknown`: an operator decides, and the same
-            // call is not retried on the assumption that the first attempt did nothing.
+            // A write that failed outside a wrapping transaction cannot be classified: a remote call
+            // left this process, and an inline-mode local write was never rolled back, so either may
+            // have landed. Recording `refused` (a governance decision) or `failed` (an execution that
+            // broke) would both claim knowledge the runtime does not have. The terminal outcome is
+            // `unknown`: an operator decides, and the same call is not retried on the assumption that
+            // the first attempt did nothing.
             //
-            // 声明为远端的写失败时无法归类：调用已经离开本进程，写可能在对面落地了。记成 `refused`（治理裁决）
-            // 或 `failed`（跑过、坏了）都等于声称运行时并不掌握的知识。终局结局是 `unknown`：由运维决定，
-            // 同一次调用不得按「第一次什么都没做」的假设重试。
-            boolean ambiguousRemoteWrite = !tool.writesWithinTransaction() && tool.resultType() != null
-                    && !provesNothingLanded(refused);
+            // 没有被事务包住的写失败时无法归类：远端调用已经离开本进程，而 inline 模式的本地写从未回滚，
+            // 两者都可能已经落地。记成 `refused`（治理裁决）或 `failed`（跑过、坏了）都等于声称运行时
+            // 并不掌握的知识。终局结局是 `unknown`：由运维决定，同一次调用不得按「第一次什么都没做」的
+            // 假设重试。
+            boolean ambiguousWrite = tool.resultType() != null && !provesNothingLanded(refused);
             if (claimed && provesNothingLanded(refused)) {
                 claims.release(principal, tool.name(), argsJson);
             }
             audit.append("tool_call", principal.userId(),
-                    tool.name() + (ambiguousRemoteWrite ? " -> unknown: " : " refused: ")
+                    tool.name() + (ambiguousWrite ? " -> unknown: " : " refused: ")
                             + refused.getMessage(),
                     true,
-                    ambiguousRemoteWrite ? AuditTerminalOutbox.OUTCOME_UNKNOWN : "refused",
+                    ambiguousWrite ? AuditTerminalOutbox.OUTCOME_UNKNOWN : "refused",
                     tool.name(), conversationId, null, executionId);
             throw refused;
         }
@@ -939,8 +940,22 @@ public class GovernedExecutionEngine {
                     conversationId, null, executionId);
             throw cause;
         }
-        audit.append("tool_call", principal.userId(), write.detail(), write.error(), write.outcome(),
-                tool.name(), conversationId, write.noResultId() ? null : authorization, executionId);
+        if (outboxEnabled && outbox != null) {
+            // The inline terminal append takes the outbox row's lock, so the drainer's pre-flight
+            // cannot read "no terminal row yet" while this append is in flight (review O2). A live
+            // drainer lease leaves the append to the drainer instead of duplicating it.
+            //
+            // 内联终局追加取 outbox 行的锁，故排空端的前置检查不会在追加进行中读到「还没有终局行」
+            // （复核 O2）。排空端持有活租约时，这次追加交给它，而不是补出重复。
+            outbox.appendTerminalInline(executionId,
+                    () -> audit.append("tool_call", principal.userId(), write.detail(), write.error(),
+                            write.outcome(), tool.name(), conversationId,
+                            write.noResultId() ? null : authorization, executionId));
+        } else {
+            audit.append("tool_call", principal.userId(), write.detail(), write.error(),
+                    write.outcome(), tool.name(), conversationId,
+                    write.noResultId() ? null : authorization, executionId);
+        }
         if (write.noResultId()) {
             return new ExecutionOutcome("error", null, null, null,
                     "no result id: the tool returned no id, so the effect could not be recorded");

@@ -17,20 +17,24 @@ Each version is written in two blocks — English first, then Chinese — marked
 ### Added
 
 - **Stage 3 of the W44 outbox: the drain guards, without the drainer.** `AuditTerminalOutboxService`
-  now provides the pre-flight a level-3 drainer needs. `markAlreadyTerminalAsDispatched()` and
+  now provides what a level-3 drainer needs. `markAlreadyTerminalAsDispatched()` and
   `markDispatchedIfTerminal(...)` find an execution's inline terminal row by `execution_id` and mark
   the outbox row dispatched instead of appending a second one; `drainable(now, limit)` returns due
-  rows only, is empty under `audit.granularity=off`, and never returns a row already on the chain;
-  `purgeDispatchedBefore(...)` / `purgeDispatched(...)` bound the transport table (default seven
-  days) without touching pending, sending or dead rows. No scheduler is added; the operator runbook
-  is in `application.properties`.
+  rows only, is empty under `audit.granularity=off`, and excludes rows already on the chain in SQL so
+  a full page of them cannot starve the drainable rows behind it; `claimForDispatch(...)` leases due
+  rows into `sending` with an attempt counter as the fence, and `dispatchLeased(...)` appends a
+  leased row exactly once. The inline terminal append now takes the same outbox-row lock and marks
+  the row dispatched, so the pre-flight and the append cannot interleave. `purgeDispatchedBefore(...)`
+  / `purgeDispatched(...)` bound the transport table (default seven days) without touching pending,
+  sending or dead rows. No scheduler is added; the operator runbook is in `application.properties`.
 
-- **A terminal `unknown` outcome for an ambiguous remote write.** When a tool that declares
-  `writesWithinTransaction() == false` fails with an error that does not prove nothing landed, the
-  terminal audit row says `unknown` instead of claiming `refused`. The write may have landed; the
-  claim stays held, and the same call is not retried on the assumption that it did nothing. The value
-  is not yet in the vendored outcome vocabulary (`ai-audit-log-outcome-v3-vector.json`); adding it to
-  the frozen contract is a separate deliverable in the contract repository.
+- **A terminal `unknown` outcome for a write that failed outside a wrapping transaction.** A remote
+  tool that fails after the call left the process, and a local write under
+  `keelbase.audit.terminal.mode=inline` that fails after writing, both may have landed. The terminal
+  audit row says `unknown` instead of claiming `refused`; the claim stays held, and the same call is
+  not retried on the assumption that it did nothing. The value is not yet in the vendored outcome
+  vocabulary (`ai-audit-log-outcome-v3-vector.json`); adding it to the frozen contract is a separate
+  deliverable in the contract repository.
 
 ### Changed
 
@@ -47,16 +51,20 @@ Each version is written in two blocks — English first, then Chinese — marked
 ### 新增
 
 - **W44 outbox 第 3 档：排空守卫，不含排空端。** `AuditTerminalOutboxService` 现在提供第 3 档排空端
-  所需的前置检查。`markAlreadyTerminalAsDispatched()` 与 `markDispatchedIfTerminal(...)` 按
+  所需的部件。`markAlreadyTerminalAsDispatched()` 与 `markDispatchedIfTerminal(...)` 按
   `execution_id` 找到一次执行的内联终局行，把 outbox 行标成已派发，而不是补写第二条；`drainable(now,
-  limit)` 只返回到期行，在 `audit.granularity=off` 下为空，且绝不返回已在链上的行；
-  `purgeDispatchedBefore(...)` / `purgeDispatched(...)` 给传输表封顶（默认七天），不碰 pending、
-  sending 与 dead 行。没有新增调度器；运维说明写在 `application.properties`。
+  limit)` 只返回到期行，在 `audit.granularity=off` 下为空，并**在 SQL 里**排除已在链上的行，故一页
+  全是这类行也不会把后面的可排空行饿死；`claimForDispatch(...)` 把到期行租成 `sending`，以尝试计数
+  作围栏，`dispatchLeased(...)` 把租来的行恰好追加一次。内联终局追加现在取同一把 outbox 行锁并把该行
+  标成已派发，故前置检查与追加不会交错。`purgeDispatchedBefore(...)` / `purgeDispatched(...)` 给传输表
+  封顶（默认七天），不碰 pending、sending 与 dead 行。没有新增调度器；运维说明写在
+  `application.properties`。
 
-- **歧义远端写的终局 `unknown`。** 声明 `writesWithinTransaction() == false` 的工具以「不能证明什么都没
-  落地」的错误失败时，终局审计行写 `unknown`，而不是声称 `refused`。写可能已经落地；占位继续被持有，不得按
-  「第一次什么都没做」的假设重试同一次调用。该值还不在 vendored 的结局词表
-  （`ai-audit-log-outcome-v3-vector.json`）里；把它加进冻结契约是契约仓里另一项交付。
+- **未包在事务里的写失败时的终局 `unknown`。** 远端工具在调用离开本进程之后失败，以及
+  `keelbase.audit.terminal.mode=inline` 下本地写写完再抛，两者都可能已经落地。终局审计行写
+  `unknown`，而不是声称 `refused`；占位继续被持有，不得按「第一次什么都没做」的假设重试同一次调用。
+  该值还不在 vendored 的结局词表（`ai-audit-log-outcome-v3-vector.json`）里；把它加进冻结契约是
+  契约仓里另一项交付。
 
 ### 变更
 
