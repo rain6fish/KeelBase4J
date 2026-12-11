@@ -131,6 +131,7 @@ unnoticed.
 > | `confirmation-lifecycle-v1` | — (superseded by v2; kept as protocol history) |
 > | `confirmation-lifecycle-v2` | `ConfirmationLifecycleTest` + `ConfirmationLifecycle` |
 > | `failure-semantics-v1` | `FailureSemanticsTest` |
+> | `evidence-signature-v1` | — (no Java evidence-package emitter yet; kept as the cross-language pin for a future one) |
 > | `wire-schema-registry-v2.json` + `schemas/` | `PermissionWireTest` — the wire carriers are checked **against the schema**, not against a transcription of it: registry → schema file → `required` / `properties` / `additionalProperties` / `enum`, recursing into nested objects, array items and `$ref` |
 > | `scenarios/` | `ScenarioReplayTest` — the second carrier replays the packs' `replay` over HTTP and asserts their `expect` (JV-15 Slice 1). Entries this runtime cannot serve are classified and asserted, never skipped; three of the five packs are in replay scope (`security-showcase` and `failure-path` carry `replay: null` by ruling) |
 >
