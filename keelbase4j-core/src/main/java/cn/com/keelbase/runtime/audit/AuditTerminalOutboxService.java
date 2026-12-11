@@ -72,7 +72,7 @@ public class AuditTerminalOutboxService {
      * 一次执行的终局结局。带着其中之一的行就是终局行；同一次执行的其它行（`attempted`、`pending`）不是。
      */
     private static final Set<String> TERMINAL_OUTCOMES = Set.of(
-            "executed", "failed", "refused", "declined", "not_executed",
+            "executed", "failed", "blocked", "refused", "declined", "not_executed",
             AuditTerminalOutbox.OUTCOME_UNKNOWN);
 
     private final AuditTerminalOutboxRepository repository;

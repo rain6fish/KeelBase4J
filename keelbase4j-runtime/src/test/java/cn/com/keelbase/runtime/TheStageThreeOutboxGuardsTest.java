@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 
 import cn.com.keelbase.runtime.audit.AuditLog;
 import cn.com.keelbase.runtime.audit.AuditLogRepository;
+import cn.com.keelbase.runtime.audit.AuditService;
 import cn.com.keelbase.runtime.audit.AuditTerminalOutbox;
 import cn.com.keelbase.runtime.audit.AuditTerminalOutboxRepository;
 import cn.com.keelbase.runtime.audit.AuditTerminalOutboxService;
@@ -39,6 +40,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -82,6 +84,12 @@ class TheStageThreeOutboxGuardsTest {
 
     @Autowired
     AuditLogRepository auditLogs;
+
+    @Autowired
+    AuditService audit;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @Autowired
     AuditTerminalOutboxRepository outbox;
@@ -305,6 +313,32 @@ class TheStageThreeOutboxGuardsTest {
     }
 
     /**
+     * D1 defence: a {@code blocked} row is terminal too. No current path enqueues a blocked execution
+     * (the block happens before the claim), but if one ever does, the pre-flight must not append a
+     * second sentence for it.
+     *
+     * D1 的防御：`blocked` 行同样是终局行。今天没有任何路径会为被拦截的执行入队（拦截发生在占位之前），
+     * 但若将来有，前置检查也不得为它补第二条句子。
+     */
+    @Test
+    void aBlockedTerminalRowAlsoMarksThePendingRowDispatched() {
+        String caller = "stage3-blocked";
+        String executionId = "stage3-blocked-" + System.nanoTime();
+        audit.append("tool_call", caller, LOCAL_TOOL + " blocked before the claim", true, "blocked",
+                LOCAL_TOOL, null, null, executionId);
+        outbox.save(new AuditTerminalOutbox(executionId, "tool_call", caller,
+                LOCAL_TOOL + " -> blocked", true, "blocked", LOCAL_TOOL, null, null, Instant.now()));
+
+        assertEquals(1, outboxRows.markAlreadyTerminalAsDispatched(),
+                "a blocked terminal row is already on the chain");
+
+        AuditTerminalOutbox row = outbox.findByExecutionId(executionId).orElseThrow();
+        assertEquals(AuditTerminalOutbox.STATUS_DISPATCHED, row.getStatus());
+        assertEquals(1, auditLogs.findByExecutionIdOrderByIdAsc(executionId).size(),
+                "marking dispatched appends nothing");
+    }
+
+    /**
      * D6: with {@code audit.granularity=off} the chain writes nothing, so no intent is written and no
      * row — including one left by an earlier policy — is handed to a drainer.
      *
@@ -334,9 +368,9 @@ class TheStageThreeOutboxGuardsTest {
 
     /**
      * D2: the purge deletes dispatched rows past the retention and leaves the recent one, the pending
-     * row and the dead row alone.
+     * row, the sending row and the dead row alone.
      *
-     * D2：清理删除超过保留期的已派发行，保留新近那条、pending 行与 dead 行。
+     * D2：清理删除超过保留期的已派发行，保留新近那条、pending 行、sending 行与 dead 行。
      */
     @Test
     void thePurgeRemovesOnlyDispatchedRowsPastTheRetention() {
@@ -346,12 +380,33 @@ class TheStageThreeOutboxGuardsTest {
         String pending = "stage3-pending-" + System.nanoTime();
         outbox.save(new AuditTerminalOutbox(pending, "tool_call", "stage3-keep", "probe -> ok",
                 false, "executed", LOCAL_TOOL, null, null, now));
+        String sending = saveWithStatus("stage3-sending", now, "sending");
+        String dead = saveWithStatus("stage3-dead", now, "dead");
 
         assertEquals(1, outboxRows.purgeDispatched(Duration.ofDays(7)));
 
         assertTrue(outbox.findByExecutionId(old).isEmpty(), "the old dispatched row is gone");
         assertTrue(outbox.findByExecutionId(recent).isPresent(), "the recent one is kept");
         assertTrue(outbox.findByExecutionId(pending).isPresent(), "a pending row is never purged");
+        assertTrue(outbox.findByExecutionId(sending).isPresent(), "a sending row is never purged");
+        assertTrue(outbox.findByExecutionId(dead).isPresent(),
+                "a dead row is a counted incident, never purged");
+    }
+
+    private String saveWithStatus(String prefix, Instant createdAt, String status) {
+        String executionId = prefix + "-" + System.nanoTime();
+        outbox.save(new AuditTerminalOutbox(executionId, "tool_call", "stage3-purge",
+                "probe -> ok", false, "executed", LOCAL_TOOL, null, null, createdAt));
+        // The entity has no transition for these two states yet; a direct update pins that the purge
+        // query itself leaves them alone. The guard read below makes a silent no-op impossible.
+        //
+        // 实体还没有这两种状态的转移方法；直接更新是为了钉住清理查询本身不碰它们。下面的前置读取让
+        // 「更新悄悄没生效」不可能蒙混过去。
+        jdbc.update("update audit_terminal_outbox set status = ? where execution_id = ?", status,
+                executionId);
+        assertEquals(status, outbox.findByExecutionId(executionId).orElseThrow().getStatus(),
+                "guard: the row really is in the state this test means to protect");
+        return executionId;
     }
 
     private String saveDispatched(String prefix, Instant dispatchedAt) {

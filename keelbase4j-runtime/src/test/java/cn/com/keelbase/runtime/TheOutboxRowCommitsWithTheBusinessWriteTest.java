@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 
+import cn.com.keelbase.protocol.CanonicalJson;
 import cn.com.keelbase.runtime.audit.AuditLog;
 import cn.com.keelbase.runtime.audit.AuditLogRepository;
 import cn.com.keelbase.runtime.audit.AuditTerminalOutbox;
@@ -21,6 +22,9 @@ import cn.com.keelbase.runtime.domain.FollowUp;
 import cn.com.keelbase.runtime.domain.FollowUpRepository;
 import cn.com.keelbase.runtime.effect.SideEffect;
 import cn.com.keelbase.runtime.effect.SideEffectRepository;
+import cn.com.keelbase.runtime.effect.WriteClaim;
+import cn.com.keelbase.runtime.effect.WriteClaimRepository;
+import cn.com.keelbase.runtime.effect.WriteClaimService;
 import cn.com.keelbase.runtime.engine.ExecutionOutcome;
 import cn.com.keelbase.runtime.engine.GovernedExecutionEngine;
 import cn.com.keelbase.runtime.identity.Principal;
@@ -101,6 +105,9 @@ class TheOutboxRowCommitsWithTheBusinessWriteTest {
 
     @Autowired
     AuditTerminalOutboxRepository outbox;
+
+    @Autowired
+    WriteClaimRepository claims;
 
     @MockitoSpyBean
     AuditTerminalOutboxService outboxRows;
@@ -367,6 +374,17 @@ class TheOutboxRowCommitsWithTheBusinessWriteTest {
                 auditLogs.findByExecutionIdOrderByIdAsc(ambiguous.getExecutionId()).stream()
                         .map(AuditLog::getOutcome).toList(),
                 "and the row reads back by execution id");
+
+        // The claim stays held: an ambiguous remote failure is not evidence that nothing landed, so
+        // releasing the key would invite the same write a second time.
+        //
+        // 占位继续保持：歧义的远端失败不是「什么都没落地」的证据，释放这个键等于邀请同一笔写再来一次。
+        String key = WriteClaimService.keyFor(new Principal(caller, "user"), REMOTE_TOOL,
+                CanonicalJson.json(Map.of("note", "remote-die")));
+        WriteClaim held = claims.findByIdempotencyKey(key).orElseThrow(
+                () -> new AssertionError("the attempt must have taken the claim"));
+        assertEquals(WriteClaim.CLAIMED, held.getStatus(),
+                "an unknown outcome must keep the claim for the lease window");
     }
 
     /**

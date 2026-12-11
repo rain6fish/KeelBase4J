@@ -169,13 +169,13 @@ class AuditLogReadTest {
      * 「带错了结局」都**符合 schema**。**点名这个错误的是向量**，而在这段跑起来之前，没有任何东西在跑它。
      */
     private static void assertOutcomeIsLegalForItsAction(Map<?, ?> row) {
-        Map<String, Object> vector = Vectors.map(Vectors.read("ai-audit-log-outcome-v1-vector.json"));
+        Map<String, Object> vector = Vectors.map(Vectors.read("ai-audit-log-outcome-v3-vector.json"));
         Map<String, Object> legalByAction = Vectors.map(vector.get("legalByAction"));
         Object action = row.get("action");
         List<?> legal = (List<?>) legalByAction.getOrDefault(action, legalByAction.get("any-other-action"));
         assertTrue(legal.contains(row.get("outcome")),
                 "the vocabulary does not let `" + action + "` answer `" + row.get("outcome")
-                        + "` — see ai-audit-log-outcome-v1-vector.json");
+                        + "` — see ai-audit-log-outcome-v3-vector.json");
     }
 
     @Test
