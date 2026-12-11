@@ -40,23 +40,36 @@ public class AuditTerminalOutbox {
     /** Due, or due again after its lease ran out. The state a drainer picks rows in. */
     public static final String STATUS_PENDING = "pending";
 
+    /**
+     * Leased by one drainer until {@link #claimedUntil}. A live lease belongs to exactly one worker;
+     * an expired one becomes due again.
+     *
+     * 被某个排空端租用到 {@link #claimedUntil}。活着的租约只属于一个 worker；过期的重新到期。
+     */
+    public static final String STATUS_SENDING = "sending";
+
     /** The chain row exists and {@link #chainRowId} names it; the terminal sentence is on the chain. */
     public static final String STATUS_DISPATCHED = "dispatched";
 
+    /** Attempts exhausted. A counted incident, never deleted silently. */
+    public static final String STATUS_DEAD = "dead";
+
     /**
      * The terminal outcome of an execution whose write may or may not have landed. It is the honest
-     * answer for a remote write that failed after the call was made: the runtime cannot classify it as
-     * success or failure, so it records that it does not know. An operator decides what to do with it;
-     * the same call must not be retried on the assumption that the first attempt failed.
+     * answer for a write that failed outside a wrapping transaction — a remote write that failed
+     * after the call was made, or an inline-mode local write that failed after writing. The runtime
+     * cannot classify it as success or failure, so it records that it does not know. An operator
+     * decides what to do with it; the same call must not be retried on the assumption that the first
+     * attempt failed.
      *
      * <p><b>Contract dependency.</b> The value is not yet in the vendored outcome vocabulary
      * ({@code ai-audit-log-outcome-v3-vector.json}); adding it to the frozen contract is a separate
      * deliverable in the contract repository. Until that lands, a consumer that validates rows
      * against v3 will treat it as outside the vocabulary.
      *
-     * 一次执行的终局结局，其写可能落地、也可能没有。它是远端写「调用已经发出之后才失败」时诚实的答案：
-     * 运行时无法把它归为成功或失败，于是记下**它不知道**。怎么处理由运维决定；同一次调用不得按「第一次
-     * 失败了」的假设重试。
+     * 一次执行的终局结局，其写可能落地、也可能没有。它是「未被事务包住的写」失败时诚实的答案 —— 远端写
+     * 在调用发出之后失败，或 inline 模式下的本地写写完再抛。运行时无法把它归为成功或失败，于是记下
+     * **它不知道**。怎么处理由运维决定；同一次调用不得按「第一次失败了」的假设重试。
      *
      * <p>**契约依赖。** 这个值还不在 vendored 的结局词表（`ai-audit-log-outcome-v3-vector.json`）里；
      * 把它加进冻结契约是契约仓里另一项交付。在那之前，按 v3 校验行的消费方会把它视为词表之外的值。
@@ -153,6 +166,19 @@ public class AuditTerminalOutbox {
         this.dispatchedAt = dispatchedAt;
         this.claimedUntil = null;
         this.lastError = null;
+    }
+
+    /**
+     * Lease this row to one drainer. The attempt counter is the fence: every lease advances it, so a
+     * worker holding an older attempt cannot dispatch a row another worker has since taken over.
+     *
+     * 把本行租给一个排空端。尝试计数就是围栏：每次租用都推进它，故持有旧尝试的 worker 无法派发一行已被
+     * 另一个 worker 接管的记录。
+     */
+    public void markSending(Instant claimedUntil) {
+        this.status = STATUS_SENDING;
+        this.claimedUntil = claimedUntil;
+        this.attempts++;
     }
 
     public Long getId() {

@@ -240,7 +240,8 @@ class TheOutboxRowCommitsWithTheBusinessWriteTest {
         assertNotNull(executionId, "the effect carries the execution id");
 
         AuditTerminalOutbox row = outbox.findByExecutionId(executionId).orElseThrow();
-        assertEquals("pending", row.getStatus(), "level 2 enqueues; it does not drain yet");
+        assertEquals("dispatched", row.getStatus(),
+                "the inline append marks the outbox row dispatched under its lock");
         assertEquals("executed", row.getOutcome());
         assertFalse(row.isError());
         assertEquals(TOOL, row.getTool());
@@ -253,6 +254,8 @@ class TheOutboxRowCommitsWithTheBusinessWriteTest {
                 chain.stream().map(AuditLog::getOutcome).toList(),
                 "the inline terminal append still happens");
         AuditLog terminal = chain.get(1);
+        assertEquals(terminal.getId(), row.getChainRowId(),
+                "the outbox names the chain row the inline append wrote");
         assertEquals(terminal.getDetail(), row.getDetail(),
                 "the outbox carries exactly the terminal row's sentence");
         assertEquals(terminal.getOutcome(), row.getOutcome());
