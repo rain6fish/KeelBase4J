@@ -175,13 +175,22 @@ class FailureSemanticsTest {
         assertNull(out.effectId(), "a read records no side effect");
     }
 
-    /** FP-1 — same user + tool + args ⇒ the same effect, not a second one. */
+    /**
+     * FP-1 — same user + tool + logical arguments ⇒ the same effect, not a second one. The two calls
+     * spell those arguments in different orders, which is what a restart (or a model) does: the key
+     * must follow the call, not the spelling.
+     *
+     * FP-1 —— 同一 user + 同一 tool + 同一组逻辑参数 ⇒ 同一个 effect，不是第二个。两次调用把同一组
+     * 参数写成不同顺序 —— 重启（或模型）正是这样：键要跟着调用走，不跟着拼写走。
+     */
     private void repeatedCallReusesTheSameEffect() {
-        String args = "{\"note\":\"failure-semantics:fp1:" + UUID.randomUUID() + "\"}";
+        String note = "failure-semantics:fp1:" + UUID.randomUUID();
+        String firstArgs = "{\"note\":\"" + note + "\",\"customerId\":1}";
+        String secondArgs = "{\"customerId\":1,\"note\":\"" + note + "\"}";
         Principal alice = new Principal("alice", "user");
 
-        SideEffect first = sideEffects.record(alice, "create_followup", "follow_up", "1", args, "local_compensate");
-        SideEffect second = sideEffects.record(alice, "create_followup", "follow_up", "1", args, "local_compensate");
+        SideEffect first = sideEffects.record(alice, "create_followup", "follow_up", "1", firstArgs, "local_compensate");
+        SideEffect second = sideEffects.record(alice, "create_followup", "follow_up", "1", secondArgs, "local_compensate");
 
         assertEquals(first.getId(), second.getId(), "a repeat call must reuse the existing effect");
     }

@@ -27,6 +27,15 @@ import java.util.Map;
  *
  * <p>This is the load-bearing piece of cross-runtime compatibility: the audit-chain hash is taken
  * over these exact bytes.
+ *
+ * <p><b>{@link #stable} is a third form, and it is not interchangeable with either of the other two.</b>
+ * It sorts every object level recursively and keeps every key — the shape of the write key's argument
+ * digest. The protocol form cannot serve there: its top-level key list is a whitelist at every level,
+ * so it drops nested keys and would give two different calls one string.
+ *
+ * <p>**{@link #stable} 是第三种形态，与另两种都不可互换。** 它递归排序每一层对象键并保留全部键 ——
+ * 写键的参数摘要用的就是它。协议形态干不了这件事：它的顶层键表在每一层都作白名单，会丢掉嵌套键，
+ * 使两次不同的调用共用一个字符串。
  */
 public final class CanonicalJson {
 
@@ -56,6 +65,56 @@ public final class CanonicalJson {
         StringBuilder sb = new StringBuilder();
         writeValue(sb, value, null);
         return sb.toString();
+    }
+
+    /**
+     * Order-free serialisation: every object key is kept and sorted at <em>every</em> level, and
+     * arrays keep their order. One logical value therefore has one string, whatever order its maps
+     * happened to iterate in — the property the idempotency key needs, and the one {@link #json}
+     * lacks. Unlike {@link #canonical}, nothing is filtered: this is the recursive key sort the
+     * reference uses for its own idempotency keys.
+     *
+     * <p>与顺序无关的序列化：**每一层**对象键都保留并排序，数组保持原序。于是同一个逻辑值只有一个
+     * 字符串，不论它的 map 恰好按什么顺序迭代 —— 这正是幂等键需要的性质，也正是 {@link #json} 缺的。
+     * 与 {@link #canonical} 不同，这里不丢弃任何键：这就是参照实现给自己的幂等键用的递归键排序。
+     */
+    public static String stable(Object value) {
+        StringBuilder sb = new StringBuilder();
+        writeStable(sb, value);
+        return sb.toString();
+    }
+
+    private static void writeStable(StringBuilder sb, Object value) {
+        if (value instanceof Map<?, ?> map) {
+            List<String> keys = sortedKeys(map);
+            sb.append('{');
+            for (int i = 0; i < keys.size(); i++) {
+                if (i > 0) {
+                    sb.append(',');
+                }
+                String key = keys.get(i);
+                writeString(sb, key);
+                sb.append(':');
+                writeStable(sb, map.get(key));
+            }
+            sb.append('}');
+        } else if (value instanceof List<?> list) {
+            sb.append('[');
+            for (int i = 0; i < list.size(); i++) {
+                if (i > 0) {
+                    sb.append(',');
+                }
+                writeStable(sb, list.get(i));
+            }
+            sb.append(']');
+        } else {
+            // Scalars only: null, string, boolean, number — the writers below are the ones
+            // `json()` already uses, so the two forms agree byte for byte on a leaf.
+            //
+            // 只处理标量：null、字符串、布尔、数值 —— 下面的写出器就是 `json()` 已经在用的那些，
+            // 故两种形态在叶子上逐字节一致。
+            writeValue(sb, value, null);
+        }
     }
 
     @SuppressWarnings("unchecked")
