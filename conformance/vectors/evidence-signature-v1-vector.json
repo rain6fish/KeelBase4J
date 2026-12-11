@@ -1,0 +1,307 @@
+{
+  "vectorVersion": "v1",
+  "protocol": "evidence package / evidence root signed bytes (fixed key order, not canonicalJSON)",
+  "license": "Apache-2.0",
+  "note": "Pins the frozen fixed-key-order serialization. Not an oracle for the algorithm; it records the bytes in use. Object key order inside a case is the order written here; a language whose JSON reader does not preserve object order must reconstruct it from keyOrders.",
+  "noteZh": "钉住已冻结的固定键序序列化。它不是算法的 oracle，只记录正在使用的字节。用例内部的对象键序就是这里书写的顺序；若语言的 JSON 读取器不保留对象顺序，需按 keyOrders 重建。",
+  "keyMaterial": {
+    "packageKey": "abababababababababababababababababababababababababababababababab",
+    "rootKey": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+  },
+  "cases": [
+    {
+      "id": "package-8-fixed-order",
+      "kind": "package",
+      "format": "keelbase-audit-evidence/8",
+      "input": {
+        "format": "keelbase-audit-evidence/8",
+        "exportedAt": "2026-12-10T00:00:00.000Z",
+        "report": {
+          "summary": {
+            "executed": 1
+          },
+          "hashChain": {
+            "valid": true
+          },
+          "effectDiffs": [
+            {
+              "id": 7
+            }
+          ]
+        },
+        "compliance": [
+          {
+            "id": 7
+          }
+        ],
+        "chain": [
+          {
+            "seq": 1,
+            "id": 7,
+            "prevHash": null,
+            "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "payload": {
+              "action": "tool_call"
+            }
+          }
+        ],
+        "releaseReadings": [
+          {
+            "effectId": 7
+          }
+        ]
+      },
+      "keyOrders": {
+        "report.summary": [
+          "executed"
+        ],
+        "report.hashChain": [
+          "valid"
+        ],
+        "report.effectDiffs[0]": [
+          "id"
+        ],
+        "compliance[0]": [
+          "id"
+        ],
+        "chain[0]": [
+          "seq",
+          "id",
+          "prevHash",
+          "hash",
+          "payload"
+        ],
+        "chain[0].payload": [
+          "action"
+        ],
+        "releaseReadings[0]": [
+          "effectId"
+        ]
+      },
+      "canonicalBytes": "{\"summary\":{\"executed\":1},\"hashChain\":{\"valid\":true},\"effectDiffs\":[{\"id\":7}],\"compliance\":[{\"id\":7}],\"chain\":[{\"seq\":1,\"id\":7,\"prevHash\":null,\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"payload\":{\"action\":\"tool_call\"}}],\"releaseReadings\":[{\"effectId\":7}],\"exportedAt\":\"2026-12-10T00:00:00.000Z\"}",
+      "hmac": "2e52de1983d7bcba8c03ba317d23c707898c4000a35428dae493322f28ae9873"
+    },
+    {
+      "id": "package-1-conditional-omission",
+      "kind": "package",
+      "format": "keelbase-audit-evidence/1",
+      "input": {
+        "format": "keelbase-audit-evidence/1",
+        "exportedAt": "2026-12-10T00:00:00.000Z",
+        "report": {
+          "summary": {
+            "executed": 0
+          },
+          "hashChain": {
+            "valid": true
+          },
+          "effectDiffs": []
+        },
+        "compliance": [
+          {
+            "id": 9
+          }
+        ],
+        "chain": [],
+        "releaseReadings": [
+          {
+            "effectId": 9
+          }
+        ]
+      },
+      "keyOrders": {
+        "report.summary": [
+          "executed"
+        ],
+        "report.hashChain": [
+          "valid"
+        ]
+      },
+      "canonicalBytes": "{\"summary\":{\"executed\":0},\"hashChain\":{\"valid\":true},\"effectDiffs\":[],\"chain\":[],\"exportedAt\":\"2026-12-10T00:00:00.000Z\"}",
+      "hmac": "36ac4fd972413baa9ef2a2f4f8fed8dcc3b82c8bbf15a03c754794241d5e4486"
+    },
+    {
+      "id": "root-3-fixed-order",
+      "kind": "root",
+      "format": "keelbase-audit-evidence/3",
+      "input": {
+        "format": "keelbase-audit-evidence/3",
+        "exportedAt": "2026-12-10T00:00:00.000Z",
+        "action": {
+          "id": "crm_task:10"
+        },
+        "authorization": null,
+        "decision": {
+          "outcome": "allowed"
+        },
+        "effect": {
+          "id": 2
+        },
+        "chains": {
+          "aiAudit": [],
+          "operationAudit": []
+        },
+        "root": {
+          "anchors": [
+            {
+              "kind": "ai-audit"
+            }
+          ],
+          "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "keyOrders": {
+        "action": [
+          "id"
+        ],
+        "decision": [
+          "outcome"
+        ],
+        "effect": [
+          "id"
+        ],
+        "chains": [
+          "aiAudit",
+          "operationAudit"
+        ],
+        "root": [
+          "anchors",
+          "digest"
+        ],
+        "root.anchors[0]": [
+          "kind"
+        ]
+      },
+      "canonicalBytes": "{\"action\":{\"id\":\"crm_task:10\"},\"authorization\":null,\"decision\":{\"outcome\":\"allowed\"},\"effect\":{\"id\":2},\"chains\":{\"aiAudit\":[],\"operationAudit\":[]},\"root\":{\"anchors\":[{\"kind\":\"ai-audit\"}],\"digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"exportedAt\":\"2026-12-10T00:00:00.000Z\"}",
+      "hmac": "cf3f8342bbee4485a3081637500e9f8cdf800e7787784aeb56e3a9c6e8b95f48"
+    },
+    {
+      "id": "root-7-conditional-append",
+      "kind": "root",
+      "format": "keelbase-audit-evidence/7",
+      "input": {
+        "format": "keelbase-audit-evidence/7",
+        "exportedAt": "2026-12-10T00:00:00.000Z",
+        "action": {
+          "id": "crm_task:10"
+        },
+        "authorization": {
+          "revision": 3
+        },
+        "decision": {
+          "outcome": "allowed"
+        },
+        "effect": {
+          "id": 2
+        },
+        "chains": {
+          "aiAudit": [],
+          "operationAudit": []
+        },
+        "root": {
+          "anchors": [],
+          "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "coverage": {
+          "basis": "complete"
+        },
+        "targetStatusReadings": [],
+        "revokeState": {
+          "revokeStatus": "none"
+        },
+        "summary": {
+          "executed": 1
+        },
+        "replay": {
+          "matched": true
+        }
+      },
+      "keyOrders": {
+        "action": [
+          "id"
+        ],
+        "authorization": [
+          "revision"
+        ],
+        "decision": [
+          "outcome"
+        ],
+        "effect": [
+          "id"
+        ],
+        "chains": [
+          "aiAudit",
+          "operationAudit"
+        ],
+        "root": [
+          "anchors",
+          "digest"
+        ],
+        "coverage": [
+          "basis"
+        ],
+        "revokeState": [
+          "revokeStatus"
+        ],
+        "summary": [
+          "executed"
+        ],
+        "replay": [
+          "matched"
+        ]
+      },
+      "canonicalBytes": "{\"action\":{\"id\":\"crm_task:10\"},\"authorization\":{\"revision\":3},\"decision\":{\"outcome\":\"allowed\"},\"effect\":{\"id\":2},\"chains\":{\"aiAudit\":[],\"operationAudit\":[]},\"root\":{\"anchors\":[],\"digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"coverage\":{\"basis\":\"complete\"},\"targetStatusReadings\":[],\"revokeState\":{\"revokeStatus\":\"none\"},\"exportedAt\":\"2026-12-10T00:00:00.000Z\",\"summary\":{\"executed\":1},\"replay\":{\"matched\":true}}",
+      "hmac": "f3ec3be9db41bdcfb97ab894797112796b9d285287f368f9d531631fe3a2f15b"
+    },
+    {
+      "id": "root-digest-stringify",
+      "kind": "digest",
+      "anchors": [
+        {
+          "kind": "ai-audit",
+          "rowId": 11,
+          "hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        {
+          "kind": "side-effect",
+          "rowId": 12,
+          "hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      ],
+      "keyOrders": {
+        "anchors[0]": [
+          "kind",
+          "rowId",
+          "hash"
+        ],
+        "anchors[1]": [
+          "kind",
+          "rowId",
+          "hash"
+        ]
+      },
+      "sha256": "897324cb1d575ca590c6dc0c146080b5f7dda2070e0b513f208d8c8564947b04"
+    },
+    {
+      "id": "side-effect-anchor-stringify",
+      "kind": "side-anchor",
+      "effect": {
+        "id": 2,
+        "toolName": "create_crm_customer",
+        "before": null,
+        "after": {
+          "id": 3
+        }
+      },
+      "keyOrders": {
+        "effect": [
+          "id",
+          "toolName",
+          "before",
+          "after"
+        ]
+      },
+      "sha256": "dce7c3abfbdcb324601ed15a61ba4b34cde88c2fa8a059aaaf6c79e9378f02af"
+    }
+  ]
+}
