@@ -51,11 +51,11 @@ public class AuditLog {
 
     /**
      * What this proposal came to, as a frozen vocabulary rather than as prose — C-3. Which values are
-     * legal for which {@code action} belongs to the contract ({@code ai-audit-log-outcome-v1-vector.json}),
+     * legal for which {@code action} belongs to the contract ({@code ai-audit-log-outcome-v4-vector.json}),
      * not to this class. **Not part of the hashed payload** — see {@code V7__audit_row_outcome_and_tool}.
      *
      * 这次提议的**结局** —— 用冻结词表说，而不是用散文说（C-3）。哪些值对哪种 {@code action} 合法
-     * **归契约管**（`ai-audit-log-outcome-v1-vector.json`），不归本类管。**不进哈希载荷** —— 见
+     * **归契约管**（`ai-audit-log-outcome-v4-vector.json`），不归本类管。**不进哈希载荷** —— 见
      * `V7__audit_row_outcome_and_tool`。
      */
     @Column(length = 32)

@@ -15,7 +15,7 @@ import java.util.Set;
  * a contract bump that adds or removes a word fails there rather than letting the two drift apart.
  *
  * <p>Which outcomes are legal for which action is a different vocabulary, owned by
- * {@code ai-audit-log-outcome-v3-vector.json}; this class says only which actions exist.
+ * {@code ai-audit-log-outcome-v4-vector.json}; this class says only which actions exist.
  *
  * AI 治理协议 §2.3 —— 审计行的 {@code action} 所取自的**闭词表**。
  *
@@ -24,7 +24,7 @@ import java.util.Set;
  * 放一个**没有任何消费方能归类**的词。{@link #require} 是写入方在行落库前调用的那道闸；`AuditActionTest`
  * 把这张表钉在 vendored schema 上，故契约增删一个词会在那里失败，而不是让两边悄悄漂开。
  *
- * <p>**哪种结局对哪种动作合法**是另一张词表，归 {@code ai-audit-log-outcome-v3-vector.json} 管；
+ * <p>**哪种结局对哪种动作合法**是另一张词表，归 {@code ai-audit-log-outcome-v4-vector.json} 管；
  * 本类只说**有哪些动作**。
  */
 public final class AuditAction {

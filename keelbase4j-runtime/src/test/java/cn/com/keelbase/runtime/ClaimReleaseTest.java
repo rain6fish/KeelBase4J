@@ -159,7 +159,7 @@ class ClaimReleaseTest {
         Map<?, ?> listed = listedRow(rowId);
         WireSchemas.assertConformsTo(listed, "ai-audit-log-row");
         Map<String, Object> vector =
-                Vectors.map(Vectors.read("ai-audit-log-outcome-v3-vector.json"));
+                Vectors.map(Vectors.read("ai-audit-log-outcome-v4-vector.json"));
         Map<String, Object> legalByAction = Vectors.map(vector.get("legalByAction"));
         List<?> legal = (List<?>) legalByAction.getOrDefault("claim_release",
                 legalByAction.get("any-other-action"));
