@@ -311,11 +311,18 @@ list_files() { # $1 = spec subdir
     cd "$(src_dir_for "$sub")" 2>/dev/null || return 0
     case "$sub" in
       protocol)
-        find . -type f \( -name '*-vector.json' -o -name 'wire-schema-registry*.json' \) -print
-        find ./schemas -type f -name '*.json' -print 2>/dev/null
+        # Prune hidden/generated trees: a checkout can carry another worktree under .claude/, and
+        # node_modules/ can hold same-named fixtures. Only the contract's own files are vendored.
+        # 剪掉隐藏/生成目录：检出里可能带 .claude/ 下的另一份 worktree，node_modules/ 也可能有同名夹具；
+        # 只 vendor 契约自身的内容。
+        find . \( -name .git -o -name .claude -o -name node_modules \) -prune -o \
+          -type f \( -name '*-vector.json' -o -name 'wire-schema-registry*.json' \) -print
+        find ./schemas \( -name .git -o -name .claude -o -name node_modules \) -prune -o \
+          -type f -name '*.json' -print 2>/dev/null
         ;;
       *)
-        find . -type f -name '*.json' -print
+        find . \( -name .git -o -name .claude -o -name node_modules \) -prune -o \
+          -type f -name '*.json' -print
         ;;
     esac
   ) | sed 's|^\./||' | sort -u
