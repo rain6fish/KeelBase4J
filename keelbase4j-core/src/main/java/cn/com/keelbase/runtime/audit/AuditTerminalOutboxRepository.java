@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: Apache-2.0
+package cn.com.keelbase.runtime.audit;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+/**
+ * The outbox rows a recovery worker will drain; level 2 writes them and does not drain them yet.
+ *
+ * <p>The queries below are what the drainer and the operator cleanup will call: the due rows, the
+ * rows in one status, and a bounded delete of dispatched rows past their retention. They exist now so
+ * the guards are testable without a scheduler — see {@code AuditTerminalOutboxService}.
+ *
+ * 后续恢复端要排空的 outbox 行；第 2 档只写、不排。
+ *
+ * <p>下面这些查询正是排空端与运维清理将要调用的：到期的行、某一状态的行，以及按保留期删除已派发行的
+ * 有界删除。它们现在就存在，是为了让这些守卫在没有调度器时也能被测到 —— 见 `AuditTerminalOutboxService`。
+ */
+public interface AuditTerminalOutboxRepository extends JpaRepository<AuditTerminalOutbox, Long> {
+
+    Optional<AuditTerminalOutbox> findByExecutionId(String executionId);
+
+    /**
+     * Every row in one transport state, oldest first — the drainer's pre-flight walk.
+     *
+     * 某一传输状态的全部行，最早的在前 —— 排空端的前置巡检。
+     */
+    List<AuditTerminalOutbox> findByStatusOrderByIdAsc(String status);
+
+    /**
+     * Due rows, oldest first, bounded by the caller's page — what a drainer may append. The status
+     * and the due time are the pair the {@code idx_audit_outbox_due} index was built for.
+     *
+     * 到期的行，最早的在前，由调用方的页界封顶 —— 排空端可以追加的那些。状态与到期时刻正是
+     * `idx_audit_outbox_due` 索引所服务的成对条件。
+     */
+    List<AuditTerminalOutbox> findByStatusAndNextAttemptAtLessThanEqualOrderByIdAsc(
+            String status, Instant due, Pageable page);
+
+    /**
+     * Delete dispatched rows older than the cutoff. Dispatched rows are a transport record, not the
+     * audit record — the audit record is {@code ai_audit_logs} — so they may be bounded. Pending,
+     * sending and dead rows are deliberately left alone: a dead row is a counted incident, never
+     * deleted silently.
+     *
+     * 删除早于截止时刻的已派发行。已派发行是**传输记录**、不是审计记录 —— 审计记录是 `ai_audit_logs`
+     * —— 故可以被封顶。pending、sending 与 dead 行刻意不动：死信是被计数的事件，绝不静默删除。
+     */
+    @Modifying
+    @Query("delete from AuditTerminalOutbox o where o.status = :status"
+            + " and o.dispatchedAt is not null and o.dispatchedAt < :cutoff")
+    int deleteDispatchedBefore(@Param("status") String status, @Param("cutoff") Instant cutoff);
+}

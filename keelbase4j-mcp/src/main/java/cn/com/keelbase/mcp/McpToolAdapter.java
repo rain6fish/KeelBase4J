@@ -96,6 +96,21 @@ public final class McpToolAdapter implements AiTool {
     }
 
     /**
+     * A write this adapter runs happens on the MCP server, not in the runtime's datasource, so the
+     * engine must not wrap the call in a local transaction: that would hold a connection for the
+     * remote call without making the remote write atomic with anything. Such a write keeps the
+     * pre-outbox path and its stated residual until the write-ahead `in_flight` record exists.
+     *
+     * 本适配器执行的写发生在 MCP 服务端，不在运行时的数据源里，故引擎不得把这次调用包进本地事务：那会在
+     * 远端调用期间占着一个连接，却不让远端写与任何东西原子。这样的写保持 outbox 之前的路径与已声明的残余，
+     * 直到写前 `in_flight` 记录出现。
+     */
+    @Override
+    public boolean writesWithinTransaction() {
+        return false;
+    }
+
+    /**
      * The arguments the server's own input schema declares, so a proposal that misnames one is refused
      * at the gate rather than after an approval.
      *

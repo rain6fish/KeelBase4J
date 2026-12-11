@@ -91,6 +91,27 @@ public interface AiTool {
         return null;
     }
 
+    /**
+     * Whether this tool's write lands in the runtime's own datasource, so the engine may wrap
+     * {@code execute}, its side effect and the outbox row of the terminal audit line in one
+     * transaction. True by default: the built-in and generated tools write through JPA. A tool whose
+     * write is a remote call overrides it to {@code false} — wrapping a remote call in a local
+     * transaction buys no atomicity and holds a connection for the length of the call.
+     *
+     * <p>This is the write-side companion of {@link #resultType()}: naming a result type says the
+     * write is governed and recorded; this says whether the record can be made atomic with it.
+     *
+     * 本工具的写是否落在运行时自己的数据源里，因而引擎可以把 `execute`、它的副作用与终局审计行的 outbox
+     * 行包进一个事务。默认 true：内置与生成工具都经 JPA 写。写是远端调用的工具覆写为 false —— 把远端调用
+     * 包进本地事务既不换来原子性，又会在调用期间占着一个连接。
+     *
+     * <p>这是 {@link #resultType()} 在写这一侧的搭档：点名结果类型说的是这次写受治理、会被记账；本方法说的是
+     * 那份记录能否与它做成原子。
+     */
+    default boolean writesWithinTransaction() {
+        return true;
+    }
+
     /** Revoke class (§2.3 revoke contract): {@code none} for reads, {@code local_compensate} for writes. */
     default String revokeClass() {
         return requiresConfirmation() ? "local_compensate" : "none";
