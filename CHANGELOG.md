@@ -32,15 +32,17 @@ Each version is written in two blocks — English first, then Chinese — marked
   tool that fails after the call left the process, and a local write under
   `keelbase.audit.terminal.mode=inline` that fails after writing, both may have landed. The terminal
   audit row says `unknown` instead of claiming `refused`; the claim stays held, and the same call is
-  not retried on the assumption that it did nothing. The value is not yet in the vendored outcome
-  vocabulary (`ai-audit-log-outcome-v3-vector.json`); adding it to the frozen contract is a separate
-  deliverable in the contract repository.
+  not retried on the assumption that it did nothing. The value is part of the frozen outcome
+  vocabulary v4 (`ai-audit-log-outcome-v4-vector.json`, contract v1.28.0); a consumer that validates
+  against an older vector treats it as outside the vocabulary.
 
 ### Changed
 
 - **V19 (`audit_terminal_outbox`) and the level-2 behaviour it carries.** The migration is additive
   in all three dialects. A bookkeeping failure (effect, outbox row, settle) now rolls the local
-  business write back; `keelbase.audit.terminal.mode=inline` restores the pre-outbox boundaries.
+  business write back; `keelbase.audit.terminal.mode=inline` restores the pre-outbox boundaries. The
+  mode defaults to `outbox`, so an embedder that upgrades without setting the property gets the new
+  boundary.
 
 - **The development line opens at `0.1.23-SNAPSHOT` after v0.1.22.** A post-release CI gate now
   requires `main` to be ahead of the latest release tag and the reactor version to be a SNAPSHOT
@@ -71,14 +73,14 @@ Each version is written in two blocks — English first, then Chinese — marked
 - **未包在事务里的写失败时的终局 `unknown`。** 远端工具在调用离开本进程之后失败，以及
   `keelbase.audit.terminal.mode=inline` 下本地写写完再抛，两者都可能已经落地。终局审计行写
   `unknown`，而不是声称 `refused`；占位继续被持有，不得按「第一次什么都没做」的假设重试同一次调用。
-  该值还不在 vendored 的结局词表（`ai-audit-log-outcome-v3-vector.json`）里；把它加进冻结契约是
-  契约仓里另一项交付。
+  该值属于冻结的结局词表 v4（`ai-audit-log-outcome-v4-vector.json`，契约 v1.28.0）；按更旧向量
+  校验的消费方会把它视为词表之外的值。
 
 ### 变更
 
 - **V19（`audit_terminal_outbox`）与它承载的第 2 档行为。** 迁移在三个方言上都是加性的。记账失败
   （副作用、outbox 行、落定）现在会回滚本地业务写；`keelbase.audit.terminal.mode=inline` 恢复 outbox
-  之前的边界。
+  之前的边界。该模式默认就是 `outbox`，故升级而不设该属性的嵌入方会直接拿到新边界。
 
 - **开发线在 v0.1.22 之后开于 `0.1.23-SNAPSHOT`。** 新增发布后 CI 门禁：`main` 必须领先最新发布
   tag，且 reactor 版本是高于该发布版本的 SNAPSHOT；发布后未 bump 的树保持红。
