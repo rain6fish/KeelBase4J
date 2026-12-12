@@ -71,6 +71,8 @@ class TheStageThreeOutboxGuardsTest {
     private static final String REMOTE_TOOL = "probe_stage3_remote_write";
     private static final String REMOTE_RESULT_TYPE = "probe_stage3_remote_write_result";
     private static final long CUSTOMER = 9003L;
+    private static final String LOCAL_CALLER = "stage3-local-ok";
+    private static final String REMOTE_CALLER = "stage3-remote-ok";
 
     /** Whether the tool saw a transaction while it ran. Reset per test. */
     private static final AtomicBoolean SAW_TRANSACTION = new AtomicBoolean();
@@ -118,10 +120,20 @@ class TheStageThreeOutboxGuardsTest {
     private void reset() {
         SAW_TRANSACTION.set(false);
         // The database is shared, so rows a previous class left behind would otherwise be counted by
-        // `markAlreadyTerminalAsDispatched`, and a policy would outlive this class.
+        // `markAlreadyTerminalAsDispatched`, and a policy would outlive this class. The effect and
+        // claim rows this class's probe tools leave behind are worse: the engine's reuse path reads
+        // them on the next run and skips the tool, so the transaction assertion measures nothing.
+        // The probe tools also write a follow-up row on every run; the remote test counts that
+        // caller's rows, so a second run would see two.
         //
         // 数据库是共用的，否则上一类测试留下的行会被 `markAlreadyTerminalAsDispatched` 数进去，而策略也会
-        // 活过本类。
+        // 活过本类。更糟的是本类探针工具留下的效果与占位行：下一次运行引擎的复用分支会读到它们、跳过工具，
+        // 于是事务断言测不到任何东西。探针工具每次运行还会写一条跟进行；远端测试会数该调用方的行，故第二次
+        // 运行会看到两条。
+        jdbc.update("delete from side_effects where tool_name in (?, ?)", LOCAL_TOOL, REMOTE_TOOL);
+        jdbc.update("delete from write_claims where tool_name in (?, ?)", LOCAL_TOOL, REMOTE_TOOL);
+        jdbc.update("delete from follow_ups where owner_user_id in (?, ?)",
+                LOCAL_CALLER, REMOTE_CALLER);
         policies.deleteAll();
         policyHistory.deleteAll();
         outbox.deleteAll();
@@ -224,7 +236,7 @@ class TheStageThreeOutboxGuardsTest {
      */
     @Test
     void aRemoteWriteRunsOutsideTheBusinessTransactionAndEnqueuesNothing() {
-        String caller = "stage3-remote-ok";
+        String caller = REMOTE_CALLER;
         ExecutionOutcome outcome = engine.execute(REMOTE_TOOL, Map.of("note", "remote-ok"),
                 new Principal(caller, "user"), "conv-stage3-remote");
 
@@ -245,7 +257,7 @@ class TheStageThreeOutboxGuardsTest {
      */
     @Test
     void aLocalWriteRunsInsideTheBusinessTransaction() {
-        String caller = "stage3-local-ok";
+        String caller = LOCAL_CALLER;
         ExecutionOutcome outcome = engine.execute(LOCAL_TOOL, Map.of("note", "local-ok"),
                 new Principal(caller, "user"), "conv-stage3-local");
 
