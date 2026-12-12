@@ -366,7 +366,7 @@ class TheStageThreeOutboxGuardsTest {
                 "a live lease is not due yet");
 
         jdbc.update("update audit_terminal_outbox set claimed_until = ? where execution_id = ?",
-                Instant.now().minusSeconds(1), executionId);
+                java.sql.Timestamp.from(Instant.now().minusSeconds(1)), executionId);
         List<AuditTerminalOutbox> second = outboxRows.claimForDispatch(Duration.ofMinutes(1), 10);
         assertEquals(1, second.size(), "an expired lease is due again");
         assertEquals(2, second.get(0).getAttempts(),
