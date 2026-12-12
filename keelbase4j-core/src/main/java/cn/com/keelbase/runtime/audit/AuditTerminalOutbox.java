@@ -62,17 +62,17 @@ public class AuditTerminalOutbox {
      * decides what to do with it; the same call must not be retried on the assumption that the first
      * attempt failed.
      *
-     * <p><b>Contract dependency.</b> The value is not yet in the vendored outcome vocabulary
-     * ({@code ai-audit-log-outcome-v3-vector.json}); adding it to the frozen contract is a separate
-     * deliverable in the contract repository. Until that lands, a consumer that validates rows
-     * against v3 will treat it as outside the vocabulary.
+     * <p><b>Contract dependency.</b> The value is part of the frozen contract's outcome vocabulary
+     * v4 ({@code ai-audit-log-outcome-v4-vector.json}), vendored at contract {@code v1.28.0}; a
+     * consumer that validates rows against an older vector (v1–v3) will treat it as outside the
+     * vocabulary.
      *
      * 一次执行的终局结局，其写可能落地、也可能没有。它是「未被事务包住的写」失败时诚实的答案 —— 远端写
      * 在调用发出之后失败，或 inline 模式下的本地写写完再抛。运行时无法把它归为成功或失败，于是记下
      * **它不知道**。怎么处理由运维决定；同一次调用不得按「第一次失败了」的假设重试。
      *
-     * <p>**契约依赖。** 这个值还不在 vendored 的结局词表（`ai-audit-log-outcome-v3-vector.json`）里；
-     * 把它加进冻结契约是契约仓里另一项交付。在那之前，按 v3 校验行的消费方会把它视为词表之外的值。
+     * <p>**契约依赖。** 这个值属于冻结契约的结局词表 v4（`ai-audit-log-outcome-v4-vector.json`），
+     * 随契约 `v1.28.0` vendored；按更旧向量（v1–v3）校验行的消费方会把它视为词表之外的值。
      */
     public static final String OUTCOME_UNKNOWN = "unknown";
 
