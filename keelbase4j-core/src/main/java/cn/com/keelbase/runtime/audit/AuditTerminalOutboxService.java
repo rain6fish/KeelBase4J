@@ -287,6 +287,14 @@ public class AuditTerminalOutboxService {
             return false;
         }
         AuditLog appended = append.get();
+        if (appended == null) {
+            // The audit policy flipped to `off` after this row was leased, so the append wrote
+            // nothing. Leave the row `sending` to come due again instead of dereferencing null.
+            //
+            // 审计策略在这行被租出之后切到了 `off`，故追加什么都没写。让该行留在 `sending` 等待重新
+            // 到期，而不是解引用 null。
+            return false;
+        }
         row.markDispatched(appended.getId(), Instant.now());
         return true;
     }
@@ -318,6 +326,14 @@ public class AuditTerminalOutboxService {
             return false;
         }
         AuditLog appended = append.get();
+        if (appended == null) {
+            // The audit policy flipped to `off` after the intent row was written, so the append
+            // wrote nothing. Leave the row pending for a later drain instead of dereferencing null.
+            //
+            // 审计策略在意图行写下之后切到了 `off`，故追加什么都没写。让该行留在 pending 供后续排空，
+            // 而不是解引用 null。
+            return false;
+        }
         row.markDispatched(appended.getId(), Instant.now());
         return true;
     }

@@ -406,6 +406,57 @@ class TheStageThreeOutboxGuardsTest {
         assertEquals(1, auditLogs.findByExecutionIdOrderByIdAsc(executionId).size());
     }
 
+    /**
+     * M1: the audit policy may flip to {@code off} after the intent row was written, so the inline
+     * append is suppressed and returns null. The path must leave the row pending and must not
+     * dereference the suppressed result.
+     *
+     * M1：审计策略可能在意图行写下之后切到 `off`，此时内联追加被抑制、返回 null。该路径必须让行留在
+     * pending，且不得解引用这个被抑制的结果。
+     */
+    @Test
+    void aPolicyFlipToOffBetweenIntentAndInlineAppendWritesNothingAndDoesNotThrow() {
+        String executionId = "stage3-off-race-inline-" + System.nanoTime();
+        outbox.save(new AuditTerminalOutbox(executionId, "tool_call", "stage3-off-race",
+                "probe -> ok", false, "executed", LOCAL_TOOL, null, null, Instant.now()));
+        policy.set(Map.of("tools", Map.of(), "audit", Map.of("granularity", "off")));
+
+        assertFalse(outboxRows.appendTerminalInline(executionId,
+                        () -> appendTerminalFor(executionId)),
+                "a suppressed append is not an appended sentence");
+
+        assertEquals(AuditTerminalOutbox.STATUS_PENDING,
+                outbox.findByExecutionId(executionId).orElseThrow().getStatus(),
+                "the row stays pending for a later drain");
+        assertEquals(0, auditLogs.findByExecutionIdOrderByIdAsc(executionId).size(),
+                "off writes no audit row");
+    }
+
+    /**
+     * M1: the same flip between the lease and the dispatch. The dispatch appends nothing, keeps the
+     * row {@code sending} and does not dereference the suppressed result.
+     *
+     * M1：同一翻转发生在租出与派发之间。派发什么都不追加、让行保持 `sending`，且不得解引用被抑制的
+     * 结果。
+     */
+    @Test
+    void aPolicyFlipToOffBetweenLeaseAndDispatchWritesNothingAndDoesNotThrow() {
+        String executionId = "stage3-off-race-dispatch-" + System.nanoTime();
+        outbox.save(new AuditTerminalOutbox(executionId, "tool_call", "stage3-off-race",
+                "probe -> ok", false, "executed", LOCAL_TOOL, null, null, Instant.now()));
+        AuditTerminalOutbox leased = outboxRows.claimForDispatch(Duration.ofMinutes(1), 10).get(0);
+        policy.set(Map.of("tools", Map.of(), "audit", Map.of("granularity", "off")));
+
+        assertFalse(outboxRows.dispatchLeased(leased, () -> appendTerminalFor(executionId)),
+                "a suppressed dispatch appends nothing");
+
+        assertEquals(AuditTerminalOutbox.STATUS_SENDING,
+                outbox.findByExecutionId(executionId).orElseThrow().getStatus(),
+                "the row keeps its lease and becomes due again when it expires");
+        assertEquals(0, auditLogs.findByExecutionIdOrderByIdAsc(executionId).size(),
+                "off writes no audit row");
+    }
+
     private AuditLog appendTerminalFor(String executionId) {
         return audit.append("tool_call", "stage3-lease-inline", "probe -> ok", false, "executed",
                 LOCAL_TOOL, null, null, executionId);
