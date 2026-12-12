@@ -84,6 +84,22 @@
       <scope>test</scope>
     </dependency>
 
+    <!--
+      The MySQL driver, test scope, for the same measurement on the other dialect a host may use.
+      The migrations already ship `db/keelbase-migration/mysql/`, and Flyway's MySQL support is in
+      the core; this driver exists only so the guards test can run against a real MySQL when the
+      datasource URL is pointed at one. A deployment brings its own driver.
+
+      MySQL 驱动，test scope，用于在宿主可能使用的另一种方言上做同样的测量。迁移本来就带
+      `db/keelbase-migration/mysql/`，Flyway 的 MySQL 支持也在 core 里；这个驱动只为把数据源 URL 指向
+      真 MySQL 时让守卫测试跑得起来。部署自己带驱动。
+    -->
+    <dependency>
+      <groupId>com.mysql</groupId>
+      <artifactId>mysql-connector-j</artifactId>
+      <scope>test</scope>
+    </dependency>
+
     <!-- The conformance loader (Vectors) is shared with the protocol module's own tests, so the
          runtime reproduces the frozen vectors through exactly one implementation. Test scope:
          it is not part of what the runtime ships. -->
