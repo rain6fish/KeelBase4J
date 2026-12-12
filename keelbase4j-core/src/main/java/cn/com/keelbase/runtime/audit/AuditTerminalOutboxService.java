@@ -4,10 +4,12 @@ package cn.com.keelbase.runtime.audit;
 import cn.com.keelbase.runtime.governance.GovernancePolicyStore;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.function.Supplier;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,15 +21,17 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>{@link #enqueue} is deliberately not {@code @Transactional}: it joins the transaction the engine
  * opens around the tool call, the side effect and the claim settlement. That joint commit is the
  * point — a committed business write carries a row a reader can join, except under a granularity of
- * {@code off}, where the deployment has opted out of audit rows altogether. Draining the row into
- * the chain is level 3 and is not implemented here; what is implemented is the drain's pre-flight:
+ * {@code off}, where the deployment has opted out of audit rows altogether. No scheduler is added
+ * here; what is implemented is the pre-flight and the atomic dispatch step a drainer will call:
  *
  * <ul>
- *   <li><b>No duplicate terminal row.</b> Level 2 appends the terminal sentence inline, best-effort,
- *       after the commit. A row that still says {@code pending} may therefore already be on the
- *       chain. {@link #markAlreadyTerminalAsDispatched()} and {@link #markDispatchedIfTerminal} find
- *       the existing row by {@code execution_id} and mark the outbox row dispatched instead of
- *       appending a second one; {@link #drainable} never hands back such a row.</li>
+ *   <li><b>No duplicate terminal row.</b> The inline terminal append takes the outbox row's lock and
+ *       marks the row dispatched. A row a crash left {@code pending} may still already be on the
+ *       chain; {@link #markAlreadyTerminalAsDispatched()} and {@link #markDispatchedIfTerminal} find
+ *       that row by {@code execution_id} and mark the outbox row dispatched instead of appending a
+ *       second one. {@link #drainable} excludes such rows in SQL.</li>
+ *   <li><b>One drainer per row.</b> {@link #claimForDispatch} leases due rows into {@code sending};
+ *       a live lease is not taken twice and an expired one becomes due again.</li>
  *   <li><b>Granularity {@code off}.</b> The audit policy may suppress rows entirely. Under
  *       {@code off} no intent is written and no row is handed to a drainer — a terminal row the
  *       configuration is meant to suppress must never be produced by the recovery path.</li>
@@ -39,13 +43,15 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>`enqueue` 刻意**不是** `@Transactional`：它加入引擎围绕工具调用、副作用与写占位落定所开的那个事务。
  * **一起提交**正是要点 —— 一笔已提交的业务写带着一行读者能连接的记录；粒度为 `off` 时例外，那意味着部署
- * 已整体放弃审计行。把本行排空进链是第 3 档，不在这里实现；这里实现的是排空的**前置检查**：
+ * 已整体放弃审计行。这里不新增调度器；这里实现的是排空端将要调用的**前置检查**与**原子派发步骤**：
  *
  * <ul>
- *   <li>**不重复终局行。** 第 2 档在提交之后以尽力而为的方式内联追加终局句，故一行仍写着 `pending` 的记录
- *       可能**已经在链上**。`markAlreadyTerminalAsDispatched()` 与 `markDispatchedIfTerminal` 按
- *       `execution_id` 找到既有行、把 outbox 行标成已派发，而不是补第二条；`drainable` 绝不把这样的行
- *       交出去。</li>
+ *   <li>**不重复终局行。** 内联终局追加取 outbox 行的锁，并把该行标成已派发。崩溃留下的 `pending` 行仍
+ *       可能已经在链上；`markAlreadyTerminalAsDispatched()` 与 `markDispatchedIfTerminal` 按
+ *       `execution_id` 找到既有行、把 outbox 行标成已派发，而不是补第二条。`drainable` 在 SQL 里排除
+ *       这些行。</li>
+ *   <li>**一行只给一个排空端。** `claimForDispatch` 把到期行租成 `sending`；活租约不会被第二次取走，
+ *       过期租约重新到期。</li>
  *   <li>**粒度 `off`。** 审计策略可以整体抑制行。`off` 下不写意图、也不向排空端交出任何行 —— 配置本应
  *       抑制的终局行，绝不能由恢复路径产出。</li>
  *   <li>**保留期。** `purgeDispatchedBefore(Instant)` 给传输表封顶，且不碰 pending、sending 与 dead 行。
@@ -144,12 +150,21 @@ public class AuditTerminalOutboxService {
      */
     @Transactional
     public boolean markDispatchedIfTerminal(AuditTerminalOutbox row) {
-        Optional<AuditLog> terminal = terminalRow(row.getExecutionId());
+        // Re-read under the row lock: the inline append and the drainer take the same lock, so the
+        // chain check and the append cannot interleave (review O2).
+        //
+        // 在行锁下重读：内联追加与排空端取同一把锁，故链检查与追加不会交错（复核 O2）。
+        AuditTerminalOutbox locked =
+                repository.findByExecutionIdForUpdate(row.getExecutionId()).orElse(null);
+        if (locked == null || !AuditTerminalOutbox.STATUS_PENDING.equals(locked.getStatus())) {
+            return false;
+        }
+        Optional<AuditLog> terminal = terminalRow(locked.getExecutionId());
         if (terminal.isEmpty()) {
             return false;
         }
-        row.markDispatched(terminal.get().getId(), Instant.now());
-        repository.save(row);
+        locked.markDispatched(terminal.get().getId(), Instant.now());
+        repository.save(locked);
         return true;
     }
 
@@ -177,38 +192,142 @@ public class AuditTerminalOutboxService {
     }
 
     /**
-     * The due rows a drainer may append, oldest first and at most {@code limit} of them.
+     * The due rows a drainer may append: {@code pending} rows whose next attempt arrived, and
+     * {@code sending} rows whose lease ran out, oldest first and at most {@code limit} of them.
      *
-     * <p>Empty when the policy granularity is {@code off}, and empty when there is nothing due. Rows
-     * whose terminal row is already on the chain are filtered out as a second guard: a drainer that
-     * forgets the pre-flight still cannot duplicate a sentence, though it should call {@link
-     * #markAlreadyTerminalAsDispatched()} so those rows stop being read.
+     * <p>Empty when the policy granularity is {@code off}. Rows whose execution already has a
+     * terminal row are excluded <b>in SQL</b>, so a page full of already-on-chain rows cannot starve
+     * the drainable rows behind it (review O1). This is the read a drainer uses to plan; {@link
+     * #claimForDispatch} is the atomic take.
      *
-     * 排空端可以追加的到期行，最早的在前，最多 `limit` 条。
+     * 排空端可以追加的到期行：下一次尝试已到的 `pending` 行，以及租约已过的 `sending` 行，最早的在前，
+     * 最多 `limit` 条。
      *
-     * <p>策略粒度为 `off` 时为空，没有到期行时也为空。终局行已在链上的行会被滤掉，作为**第二道**守卫：
-     * 忘了前置检查的排空端仍补不出重复的句子，不过它应当调用 `markAlreadyTerminalAsDispatched()`，
-     * 好让那些行不再被读到。
+     * <p>策略粒度为 `off` 时为空。执行已有终局行的记录**在 SQL 里**就被排除，故一页全是已在链上的行时，
+     * 不会把这一页后面的可排空行饿死（复核 O1）。这是排空端用来计划的一次读；{@link #claimForDispatch}
+     * 才是原子的取走。
      */
     public List<AuditTerminalOutbox> drainable(Instant now, int limit) {
         if (limit <= 0 || suppressedByGranularity()) {
             return List.of();
         }
-        List<AuditTerminalOutbox> due =
-                repository.findByStatusAndNextAttemptAtLessThanEqualOrderByIdAsc(
-                        AuditTerminalOutbox.STATUS_PENDING, now, PageRequest.of(0, limit));
-        if (due.isEmpty()) {
-            return due;
+        List<Long> ids = repository.findDispatchableIds(AuditTerminalOutbox.STATUS_PENDING,
+                AuditTerminalOutbox.STATUS_SENDING, now, TERMINAL_OUTCOMES,
+                PageRequest.of(0, limit));
+        if (ids.isEmpty()) {
+            return List.of();
         }
-        Set<String> onTheChain = auditLogs
-                .findByExecutionIdIn(due.stream().map(AuditTerminalOutbox::getExecutionId).toList())
-                .stream()
-                .filter(row -> TERMINAL_OUTCOMES.contains(row.getOutcome()))
-                .map(AuditLog::getExecutionId)
-                .collect(Collectors.toSet());
-        return due.stream()
-                .filter(row -> !onTheChain.contains(row.getExecutionId()))
-                .toList();
+        List<AuditTerminalOutbox> rows = new ArrayList<>(repository.findAllById(ids));
+        rows.sort(Comparator.comparing(AuditTerminalOutbox::getId));
+        return rows;
+    }
+
+    /**
+     * Take up to {@code limit} due rows for one drainer by leasing them into {@code sending}. Each row
+     * is re-read under its lock, so two drainers never take the same row and a row that became
+     * terminal after the id query is marked dispatched instead of handed out.
+     *
+     * <p>The lease is the fence: every take advances {@code attempts}, and {@link #dispatchLeased}
+     * refuses a row whose attempt count has moved on. An expired lease is due again, so a worker that
+     * died before dispatching does not strand the row.
+     *
+     * 为一个排空端取走到期的行，最多 `limit` 条，并把它们租成 `sending`。每一行都在自己的锁下重读，故两个
+     * 排空端不会取到同一行，而在 id 查询之后才变成终局的行会被标成已派发、而不是交出去。
+     *
+     * <p>租约就是围栏：每次取走都推进 `attempts`，而 {@link #dispatchLeased} 会拒绝尝试计数已经变化的行。
+     * 过期租约重新到期，故在派发前死掉的 worker 不会把行搁死。
+     */
+    @Transactional
+    public List<AuditTerminalOutbox> claimForDispatch(Duration lease, int limit) {
+        if (limit <= 0 || suppressedByGranularity()) {
+            return List.of();
+        }
+        Instant now = Instant.now();
+        Instant leaseUntil = now.plus(lease);
+        List<Long> ids = repository.findDispatchableIds(AuditTerminalOutbox.STATUS_PENDING,
+                AuditTerminalOutbox.STATUS_SENDING, now, TERMINAL_OUTCOMES,
+                PageRequest.of(0, limit));
+        List<AuditTerminalOutbox> taken = new ArrayList<>();
+        for (Long id : ids) {
+            AuditTerminalOutbox row = repository.findByIdForUpdate(id).orElse(null);
+            if (row == null || !isDue(row, now)) {
+                continue;
+            }
+            Optional<AuditLog> terminal = terminalRow(row.getExecutionId());
+            if (terminal.isPresent()) {
+                row.markDispatched(terminal.get().getId(), now);
+                continue;
+            }
+            row.markSending(leaseUntil);
+            taken.add(row);
+        }
+        return taken;
+    }
+
+    /**
+     * Append the leased row's terminal sentence once, under the row lock, and mark it dispatched. A
+     * row whose attempt count has moved on (its lease was taken over) or that is no longer
+     * {@code sending} is left alone. Returns whether a sentence was appended; a row that already has
+     * a terminal row is marked dispatched and answers false.
+     *
+     * 在一次行锁下把租来的行的终局句追加一次，并标成已派发。尝试计数已经变化（租约被接管）或不再是
+     * `sending` 的行不碰。返回是否追加了句子；链上已有终局行的行会被标成已派发并返回 false。
+     */
+    @Transactional
+    public boolean dispatchLeased(AuditTerminalOutbox leased, Supplier<AuditLog> append) {
+        AuditTerminalOutbox row =
+                repository.findByExecutionIdForUpdate(leased.getExecutionId()).orElse(null);
+        if (row == null || !AuditTerminalOutbox.STATUS_SENDING.equals(row.getStatus())
+                || row.getAttempts() != leased.getAttempts()) {
+            return false;
+        }
+        Optional<AuditLog> terminal = terminalRow(row.getExecutionId());
+        if (terminal.isPresent()) {
+            row.markDispatched(terminal.get().getId(), Instant.now());
+            return false;
+        }
+        AuditLog appended = append.get();
+        row.markDispatched(appended.getId(), Instant.now());
+        return true;
+    }
+
+    /**
+     * Append the terminal sentence inline, but only if this outbox row is not already on the chain
+     * and no drainer holds a live lease. Runs under the row lock so it cannot interleave with the
+     * pre-flight or a drainer (review O2). Returns whether it appended; a row with no outbox record
+     * is appended directly (the read and remote paths have none).
+     *
+     * 内联追加终局句，但仅当这条 outbox 行还不在链上、且没有排空端持有活租约时。运行在行锁下，故不会与
+     * 前置检查或排空端交错（复核 O2）。返回是否追加；没有 outbox 记录的行（读路径与远端路径没有）直接追加。
+     */
+    @Transactional
+    public boolean appendTerminalInline(String executionId, Supplier<AuditLog> append) {
+        AuditTerminalOutbox row =
+                repository.findByExecutionIdForUpdate(executionId).orElse(null);
+        if (row == null) {
+            append.get();
+            return true;
+        }
+        if (AuditTerminalOutbox.STATUS_DISPATCHED.equals(row.getStatus())) {
+            return false;
+        }
+        if (AuditTerminalOutbox.STATUS_SENDING.equals(row.getStatus())
+                && row.getClaimedUntil() != null && row.getClaimedUntil().isAfter(Instant.now())) {
+            // A drainer owns the row right now; it appends, so appending here would duplicate.
+            // 排空端此刻持有这一行；由它追加，这里再追加就是重复。
+            return false;
+        }
+        AuditLog appended = append.get();
+        row.markDispatched(appended.getId(), Instant.now());
+        return true;
+    }
+
+    private static boolean isDue(AuditTerminalOutbox row, Instant now) {
+        if (AuditTerminalOutbox.STATUS_PENDING.equals(row.getStatus())) {
+            return !row.getNextAttemptAt().isAfter(now);
+        }
+        return AuditTerminalOutbox.STATUS_SENDING.equals(row.getStatus())
+                && (row.getClaimedUntil() == null || !row.getClaimedUntil().isAfter(now));
     }
 
     /**

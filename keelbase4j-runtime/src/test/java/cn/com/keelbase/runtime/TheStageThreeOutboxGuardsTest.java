@@ -4,7 +4,6 @@ package cn.com.keelbase.runtime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -239,10 +238,10 @@ class TheStageThreeOutboxGuardsTest {
     }
 
     /**
-     * The contrast: a local write does run inside the business transaction, and leaves a pending
-     * outbox row.
+     * The contrast: a local write does run inside the business transaction, and its inline terminal
+     * append marks the outbox row dispatched under that row's lock.
      *
-     * 对照：本地写**确实**跑在业务事务里，并留下一条 pending outbox 行。
+     * 对照：本地写**确实**跑在业务事务里，而它的内联终局追加会在行锁下把 outbox 行标成已派发。
      */
     @Test
     void aLocalWriteRunsInsideTheBusinessTransaction() {
@@ -255,35 +254,36 @@ class TheStageThreeOutboxGuardsTest {
         AuditTerminalOutbox row = outbox.findAll().stream()
                 .filter(candidate -> caller.equals(candidate.getUserId()))
                 .findFirst().orElseThrow();
-        assertEquals(AuditTerminalOutbox.STATUS_PENDING, row.getStatus());
+        assertEquals(AuditTerminalOutbox.STATUS_DISPATCHED, row.getStatus());
+        assertNotNull(row.getChainRowId(),
+                "the inline append names the chain row it wrote");
     }
 
     /**
-     * D1: the inline terminal row is already on the chain, so the pre-flight marks the pending outbox
-     * row dispatched and no second sentence is appended. The named chain row is the inline one.
+     * D1: a pending row whose terminal sentence is already on the chain is marked dispatched and no
+     * second sentence is appended. This is the crash window the pre-flight exists for — the append
+     * committed but the row was not marked, or the row predates the inline mark.
      *
-     * D1：内联终局行已经在链上，故前置检查把 pending outbox 行标成已派发，不补第二条句子。点名的链行就是
-     * 那条内联行。
+     * D1：终局句已在链上的 pending 行会被标成已派发，不补第二条句子。这正是前置检查存在的「崩溃窗口」——
+     * 追加已提交而该行没被标记，或该行早于内联标记。
      */
     @Test
     void aRowWhoseTerminalRowExistsIsMarkedDispatchedInsteadOfDuplicated() {
         String caller = "stage3-dedupe";
-        String executionId = executeLocal(caller, "dedupe");
+        String executionId = "stage3-dedupe-" + System.nanoTime();
+        AuditLog terminal = audit.append("tool_call", caller, LOCAL_TOOL + " -> ok", false,
+                "executed", LOCAL_TOOL, null, null, executionId);
+        outbox.save(new AuditTerminalOutbox(executionId, "tool_call", caller,
+                terminal.getDetail(), false, "executed", LOCAL_TOOL, null, null, Instant.now()));
 
-        assertEquals(2, auditLogs.findByExecutionIdOrderByIdAsc(executionId).size(),
-                "an attempt and an inline terminal row");
         assertEquals(1, outboxRows.markAlreadyTerminalAsDispatched());
 
         AuditTerminalOutbox row = outbox.findByExecutionId(executionId).orElseThrow();
         assertEquals(AuditTerminalOutbox.STATUS_DISPATCHED, row.getStatus());
         assertNotNull(row.getDispatchedAt());
-
-        AuditLog terminal = auditLogs.findByExecutionIdOrderByIdAsc(executionId).stream()
-                .filter(candidate -> "executed".equals(candidate.getOutcome()))
-                .findFirst().orElseThrow();
         assertEquals(terminal.getId(), row.getChainRowId(),
                 "the outbox names the chain row that already carries the sentence");
-        assertEquals(2, auditLogs.findByExecutionIdOrderByIdAsc(executionId).size(),
+        assertEquals(1, auditLogs.findByExecutionIdOrderByIdAsc(executionId).size(),
                 "marking dispatched appends nothing");
 
         assertTrue(outboxRows.drainable(Instant.now().plusSeconds(1), 10).isEmpty(),
@@ -310,6 +310,105 @@ class TheStageThreeOutboxGuardsTest {
         List<AuditTerminalOutbox> due = outboxRows.drainable(Instant.now().plusSeconds(1), 10);
         assertTrue(due.stream().anyMatch(row -> executionId.equals(row.getExecutionId())),
                 "the unterminated row is handed to the drainer");
+    }
+
+    /**
+     * O1: a page full of rows already on the chain must not starve the drainable rows behind it. The
+     * exclusion is in SQL, so the page the query returns is already drainable rather than being cut
+     * first and filtered afterwards.
+     *
+     * O1：一页全是已在链上的行时，不得把这一页后面的可排空行饿死。排除发生在 SQL 里，故查询返回的那一页
+     * 本来就可排空，而不是先取页再过滤。
+     */
+    @Test
+    void aPageOfAlreadyOnChainRowsDoesNotStarveTheDrainableRowsBehindIt() {
+        Instant now = Instant.now();
+        for (int i = 0; i < 2; i++) {
+            String executionId = "stage3-starve-onchain-" + i + "-" + System.nanoTime();
+            audit.append("tool_call", "stage3-starve", "already on the chain", false, "executed",
+                    LOCAL_TOOL, null, null, executionId);
+            outbox.save(new AuditTerminalOutbox(executionId, "tool_call", "stage3-starve",
+                    "probe -> ok", false, "executed", LOCAL_TOOL, null, null, now));
+        }
+        String drainable = "stage3-starve-drainable-" + System.nanoTime();
+        outbox.save(new AuditTerminalOutbox(drainable, "tool_call", "stage3-starve",
+                "probe -> ok", false, "executed", LOCAL_TOOL, null, null, now));
+
+        List<AuditTerminalOutbox> page = outboxRows.drainable(now.plusSeconds(1), 2);
+
+        assertEquals(1, page.size(),
+                "the two already-on-chain rows must not fill the page");
+        assertEquals(drainable, page.get(0).getExecutionId());
+    }
+
+    /**
+     * O2: a lease belongs to one drainer at a time. A second take finds nothing while the lease is
+     * live, and the row becomes due again when the lease runs out — with the attempt counter advanced
+     * so the old holder cannot dispatch it.
+     *
+     * O2：租约同一时刻只属于一个排空端。租约活着时第二次取走什么都拿不到；租约过期后该行重新到期 ——
+     * 尝试计数已经推进，故旧持有者派发不了它。
+     */
+    @Test
+    void aLiveLeaseIsNotTakenTwiceAndExpiresBackIntoTheQueue() {
+        String executionId = "stage3-lease-" + System.nanoTime();
+        outbox.save(new AuditTerminalOutbox(executionId, "tool_call", "stage3-lease",
+                "probe -> ok", false, "executed", LOCAL_TOOL, null, null, Instant.now()));
+
+        List<AuditTerminalOutbox> first = outboxRows.claimForDispatch(Duration.ofMinutes(1), 10);
+        assertEquals(1, first.size());
+        assertEquals(AuditTerminalOutbox.STATUS_SENDING, first.get(0).getStatus());
+        assertEquals(1, first.get(0).getAttempts());
+
+        assertTrue(outboxRows.claimForDispatch(Duration.ofMinutes(1), 10).isEmpty(),
+                "a live lease is not taken twice");
+        assertTrue(outboxRows.drainable(Instant.now(), 10).isEmpty(),
+                "a live lease is not due yet");
+
+        jdbc.update("update audit_terminal_outbox set claimed_until = ? where execution_id = ?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(1)), executionId);
+        List<AuditTerminalOutbox> second = outboxRows.claimForDispatch(Duration.ofMinutes(1), 10);
+        assertEquals(1, second.size(), "an expired lease is due again");
+        assertEquals(2, second.get(0).getAttempts(),
+                "the attempt counter advances with every lease");
+    }
+
+    /**
+     * O2: the inline terminal append and a drainer take the same row lock. A live lease makes the
+     * inline append yield; dispatching under the lease appends exactly once, and a repeat with the
+     * same lease appends nothing.
+     *
+     * O2：内联终局追加与排空端取同一把行锁。活租约让内联追加让路；在租约下派发只追加一次，用同一份租约
+     * 再派发一次则什么都不追加。
+     */
+    @Test
+    void theInlineAppendYieldsToALiveLeaseAndTheLeaseAppendsOnce() {
+        String executionId = "stage3-lease-inline-" + System.nanoTime();
+        outbox.save(new AuditTerminalOutbox(executionId, "tool_call", "stage3-lease-inline",
+                "probe -> ok", false, "executed", LOCAL_TOOL, null, null, Instant.now()));
+        AuditTerminalOutbox leased =
+                outboxRows.claimForDispatch(Duration.ofMinutes(1), 10).get(0);
+
+        assertFalse(outboxRows.appendTerminalInline(executionId,
+                        () -> appendTerminalFor(executionId)),
+                "the inline append must yield while a drainer owns the row");
+        assertEquals(0, auditLogs.findByExecutionIdOrderByIdAsc(executionId).size(),
+                "yielding means nothing was appended");
+
+        assertTrue(outboxRows.dispatchLeased(leased, () -> appendTerminalFor(executionId)));
+        assertEquals(1, auditLogs.findByExecutionIdOrderByIdAsc(executionId).size(),
+                "the lease appends the sentence exactly once");
+        assertEquals(AuditTerminalOutbox.STATUS_DISPATCHED,
+                outbox.findByExecutionId(executionId).orElseThrow().getStatus());
+
+        assertFalse(outboxRows.dispatchLeased(leased, () -> appendTerminalFor(executionId)),
+                "a dispatched row is not appended again");
+        assertEquals(1, auditLogs.findByExecutionIdOrderByIdAsc(executionId).size());
+    }
+
+    private AuditLog appendTerminalFor(String executionId) {
+        return audit.append("tool_call", "stage3-lease-inline", "probe -> ok", false, "executed",
+                LOCAL_TOOL, null, null, executionId);
     }
 
     /**
@@ -417,21 +516,5 @@ class TheStageThreeOutboxGuardsTest {
         row.markDispatched(1L, dispatchedAt);
         outbox.save(row);
         return executionId;
-    }
-
-    private String executeLocal(String caller, String note) {
-        ExecutionOutcome outcome = engine.execute(LOCAL_TOOL, Map.of("note", note),
-                new Principal(caller, "user"), "conv-" + caller);
-        assertEquals("executed", outcome.status());
-        assertNull(outcome.error());
-        assertNotNull(outcome.effectId());
-        return executionIdOf(caller);
-    }
-
-    private String executionIdOf(String caller) {
-        return auditLogs.findAllByOrderByIdAsc().stream()
-                .filter(row -> caller.equals(row.getUserId()) && "executed".equals(row.getOutcome()))
-                .findFirst().orElseThrow()
-                .getExecutionId();
     }
 }
