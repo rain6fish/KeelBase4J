@@ -203,6 +203,20 @@
       ],
       "statement": "Rows in this window have no review receipt on the audit chain, so whether anyone read them cannot be established; an unreviewed record is not a reviewed one.",
       "origin": "AW-12 / F-47"
+    },
+    {
+      "id": "record-review-not-applicable",
+      "severity": "medium",
+      "affects": "this_package",
+      "verdictImpact": "partial",
+      "appliesWhen": [
+        {
+          "fact": "packageHasNotApplicableRows",
+          "equals": true
+        }
+      ],
+      "statement": "Rows in this window belong to a record class the deployment declared not applicable to review, with an accountable owner and a stated reason; the exemption is a configuration decision, not evidence that anyone read those rows.",
+      "origin": "AW-12 / F-70"
     }
   ]
 }
