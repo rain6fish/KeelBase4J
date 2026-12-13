@@ -107,6 +107,39 @@ class CoverageGapRegistryTest {
                 "a changed registry document must answer a different revision");
     }
 
+    @Test
+    void theMirrorCarriesTheToolOutputGapAsAlwaysApplicable() {
+        CoverageGaps registry = new CoverageGaps();
+
+        assertEquals(16, registry.size(),
+                "the mirror must carry every gap the TypeScript source mints: " + registry.size());
+
+        CoverageGap gap = registry.applicable(facts("none", false, false)).stream()
+                .filter(candidate -> "tool-output-not-in-audit-row".equals(candidate.id()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(
+                        "the tool-output gap is unconditional and must apply to every package"));
+
+        assertEquals("medium", gap.severity());
+        assertEquals("this_package", gap.affects());
+        assertEquals("partial", gap.verdictImpact());
+        assertTrue(gap.appliesWhen().isEmpty(), "an empty predicate means the gap always applies");
+        assertTrue(gap.statement().contains("not part of the hash-chained audit record"),
+                "the statement must say the output is off the chain: " + gap.statement());
+        assertTrue(gap.statement().contains("cannot be read as having retained"),
+                "the statement must refuse the reading that the output was retained: " + gap.statement());
+    }
+
+    @Test
+    void theStandingToolOutputGapKeepsEveryPackageOffComplete() {
+        CoverageGaps registry = new CoverageGaps();
+        Map<String, Object> clean = facts("none", false, false);
+        clean.put("packageHasExternalAnchor", true);
+
+        assertEquals("partial", CoverageGaps.deriveVerdict(registry.applicable(clean)),
+                "with the tail gap closed, the always-applicable tool-output gap still stops `complete`");
+    }
+
     private static Map<String, Object> facts(String host, boolean ownsWrite, boolean ownAiPath) {
         Map<String, Object> facts = new LinkedHashMap<>();
         facts.put("runtime", "java");

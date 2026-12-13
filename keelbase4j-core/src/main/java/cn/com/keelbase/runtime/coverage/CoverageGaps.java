@@ -90,6 +90,11 @@ public class CoverageGaps {
         return new CoverageGaps(json);
     }
 
+    /** The number of entries read from the mirror. / 自镜像读入的条目数。 */
+    int size() {
+        return gaps.size();
+    }
+
     /** The gaps that apply to {@code facts}, in the order every statement shows them. / 适用于该组事实的缺口，按声明展示顺序。 */
     public List<CoverageGap> applicable(Map<String, Object> facts) {
         return gaps.stream().filter(gap -> gap.applies(facts)).sorted(DISPLAY_ORDER).toList();
