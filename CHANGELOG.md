@@ -87,6 +87,11 @@ Each version is written in two blocks — English first, then Chinese — marked
   datastore and the generated host from a fresh checkout, and its runbook records the partial-load
   trap.
 
+- **A local `sync-vectors.sh --check` now names its comparison objects.** A bare check reads the two
+  sibling checkouts' working trees while CI checks both out at the pinned refs, so the two verdicts
+  can disagree while nothing in this repository moves. The first lines now print the commit each
+  source sits on and the pin CI uses for it, and whether they are the same commit.
+
 **中文**
 
 ### 新增
@@ -144,6 +149,10 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 - **干净检出用一条命令起 Java 宿主。** `scripts/host-up.sh` 从全新检出启动数据存储与生成的宿主，运行
   手册记下部分灌库的坑。
+
+- **本地 `sync-vectors.sh --check` 现在写明它的比对对象。** 裸校验读的是两个兄弟检出的工作树，而 CI
+  按钉住的 ref 检出两者，故本仓什么都没动，两边判决也可能不一致。头几行现在打印每个来源停在哪个提交、
+  CI 对它用哪个 pin，以及两者是否为同一提交。
 
 ## [0.1.22] - 2026-11-30
 
