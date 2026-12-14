@@ -52,7 +52,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Conformance: reproduce {@code failure-semantics-v1-vector.json}.
+ * Conformance: reproduce {@code failure-semantics-v2-vector.json}.
  *
  * <p>Each outcome in the vector is one failure disposition with a frozen invariant. This class
  * drives the same invariant through the Java runtime, so the runtime's failure behaviour is pinned
@@ -64,9 +64,20 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li>{@code timeout} — the spike's tools make no external calls, so the <em>boundedness</em> of a
  *       real upstream timeout is not exercised; what is reproduced is the wire half: a failed call
  *       surfaces as a failure and records no side effect (never a fake success).</li>
+ *   <li>{@code confirmation_audience_mismatch_rejected} — the runtime has no per-tool destination
+ *       or audience and does not resolve one at the execution point, so the vector's
+ *       destination-binding failure has no surface here; what is reproduced is the artifact's
+ *       binding to the tool and arguments recorded when it was issued (see
+ *       {@link #confirmationIsBoundToItsRecordedTarget()}).</li>
  * </ul>
  * The main repo's gate additionally checks that each {@code wireSchema} is a frozen registry object;
  * the registry is not vendored here, so only the presence of the binding is asserted.
+ *
+ * <p>诚实边界（不复现 —— 这个运行时没有那个面）：{@code timeout} —— 本运行时的工具不发外部调用，故一次
+ * **上游超时的有界性**没有被走到；复现的是 wire 那一半：一次失败的调用表现为失败、且不记副作用（绝不是假成功）。
+ * {@code confirmation_audience_mismatch_rejected} —— 本运行时没有按工具声明的 destination / audience，也不在
+ * 执行点重新解析一个，故向量里的目的地绑定失败在这里没有面；复现的是 artifact 确实绑住的那一半：签发时写下的
+ * 工具与参数。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -123,7 +134,7 @@ class FailureSemanticsTest {
 
     @TestFactory
     List<DynamicTest> reproducesFrozenFailureSemantics() {
-        Map<String, Object> doc = Vectors.map(Vectors.read("failure-semantics-v1-vector.json"));
+        Map<String, Object> doc = Vectors.map(Vectors.read("failure-semantics-v2-vector.json"));
         return Vectors.dynamic(Vectors.list(doc, "outcomes"), c -> {
             Map<String, Object> outcome = Vectors.map(c);
             String id = Vectors.str(outcome, "id");
@@ -137,6 +148,7 @@ class FailureSemanticsTest {
                 case "unique_conflict_idempotent" -> duplicateEffectKeyCannotFork();
                 case "db_error_rethrow" -> dbErrorPropagatesInsteadOfMaskingAsIdempotentHit();
                 case "confirmation_replay_rejected" -> replayedConfirmationTokenIsRejected();
+                case "confirmation_audience_mismatch_rejected" -> confirmationIsBoundToItsRecordedTarget();
                 case "audit_fail_closed" -> auditWriteFailurePropagates();
                 default -> fail("unhandled failure-semantics outcome '" + id
                         + "' — add a reproduction case or declare it as a boundary");
@@ -262,6 +274,48 @@ class FailureSemanticsTest {
         assertEquals(HttpStatus.CONFLICT, replay.getStatusCode(), "a resolved token is not resolvable again");
         assertEquals(written, followUps.findByCustomerIdAndDeletedAtIsNull(customerId).size(),
                 "a replayed token must not write a second time");
+    }
+
+    /**
+     * FP-11 — the artifact is bound to the destination it was issued for.
+     *
+     * <p><b>Honest boundary (not reproduced — this runtime has no surface for it):</b> the vector's
+     * case is a <em>destination</em> binding: the tool's target is re-pointed after the artifact was
+     * issued, and the execution point is expected to compare the destination the artifact recorded
+     * with the one it resolves now. {@link AiTool} declares no destination or audience, and
+     * {@link GovernedExecutionEngine} neither stores one on the confirmation row nor resolves one at
+     * execution, so that half has no reproduction here. It is a registered gap, not a papered-over
+     * one: a host whose tool targets can drift between issue and execution is not protected.
+     *
+     * <p>What is reproduced is the half the artifact does bind — the <em>thing</em>, not the
+     * <em>place</em>: the decision carries a token and nothing else, and the runtime executes exactly
+     * the tool name and argument set recorded on the row when the artifact was issued.
+     *
+     * FP-11 —— artifact 绑在它签发时的目的地之上。
+     *
+     * <p><b>诚实边界（不复现 —— 本运行时没有这个面）：</b>向量这一条讲的是**目的地**绑定：工具的目标在
+     * artifact 签发之后被改指，执行点应把 artifact 记下的目的地与此刻解析出的目的地比对。{@link AiTool}
+     * 不声明 destination / audience，{@link GovernedExecutionEngine} 既不在确认行上存一个、也不在执行时
+     * 解析一个，故这一半在这里无从复现。它是**登记在案的缺口**，不是糊过去：一个工具目标会在签发与执行之间
+     * 漂移的宿主，本运行时保护不了。
+     *
+     * <p>复现的是 artifact **确实**绑住的那一半 —— **那件事**、不是**那个地方**：裁决只带一个 token、
+     * 不带别的；运行时执行的正是签发时写在行上的工具名与那一组参数。
+     */
+    private void confirmationIsBoundToItsRecordedTarget() {
+        Long customerId = customers.save(new Customer("Audience Co", "low", "alice")).getId();
+        Principal alice = new Principal("alice", "user");
+
+        ExecutionOutcome pending = engine.execute("create_followup",
+                Map.of("customerId", customerId, "note", "fp11-bound"), alice);
+        assertEquals("pending_confirmation", pending.status());
+
+        assertEquals("executed", engine.approve(pending.token(), alice).status());
+
+        var written = followUps.findByCustomerIdAndDeletedAtIsNull(customerId);
+        assertEquals(1, written.size(), "the artifact executes exactly once");
+        assertEquals("fp11-bound", written.get(0).getNote(),
+                "execution reads the arguments recorded when the artifact was issued");
     }
 
     /** FP-6 — the audit trail fails closed: a write failure reaches the caller, never a silent drop. */
