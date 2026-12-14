@@ -1,8 +1,8 @@
 # W56 — create audit rows record the fields they wrote: 4J-side reading / W56——新建审计行记下写入字段值：4J 侧读数
 
-**Nature / 性质**: independent verification and readings, plus one follow-up generator change. **No 4J runtime change.** The host fix is in `KeelBase-Vue-Pro` at `d91ab36325` (local `main`, not pushed). Evidence level **E1** (source and test runs). **No E3** (the two-case real-stack gate was not executed), **no E4**.
+**Nature / 性质**: independent verification and readings, plus one follow-up generator change. **No 4J runtime change.** The host fix is in `KeelBase-Vue-Pro` at `d91ab36325` (local `main`, not pushed). Evidence level **E1** for the source and tests, **E3** for the generated-app demo (a scripted run of the generated artifact). **No E3 for the host two-case gate**, **no E4**.
 
-**性质**：独立复核与读数，另加一处生成器补记。**4J 运行时未改。** 宿主修复在 `KeelBase-Vue-Pro` 的 `d91ab36325`（本地 `main`，未推送）。证据等级 **E1**（源码与测试运行）。**无 E3**（两例真栈门未执行），**无 E4**。
+**性质**：独立复核与读数，另加一处生成器补记。**4J 运行时未改。** 宿主修复在 `KeelBase-Vue-Pro` 的 `d91ab36325`（本地 `main`，未推送）。源码与测试为 **E1**，生成应用演示为 **E3**（脚本跑真实生成物）。**宿主两例门无 E3**，**无 E4**。
 
 **Baseline / 基线**: 4J worktree `claude/zealous-booth-7b6c65` at `732e3b3` (main `0e6a8e2` plus the W67 handoff commit); `KeelBase-Vue-Pro` local `main` `47f5eeb96e`, which contains `d91ab36325`, 11 commits ahead of `origin/main`.
 
@@ -78,7 +78,7 @@ The user asked for the generator's create tool to record its written fields too 
 - `keelbase4j-generator/src/test/java/cn/com/keelbase/gen/GeneratorTest.java` — new test `s2_the_create_tool_result_carries_the_fields_it_wrote` generates the project and asserts the three puts on the emitted source.
 - `scripts/demo-generated-app.sh:438` — the effects-list check now asserts the escaped `"note":` key inside `afterSnapshot`, so a snapshot carrying only `resultId` fails the demo instead of passing on a non-empty string.
 
-Readings: `GeneratorTest` **3 tests / 0 failures**, exit 0; the emitted source at `target/gen-tool-result-test/src/main/java/com/example/crm/ai/CreateFollowupTool.java` carries `result.put("customerId", …)` and `result.put("note", …)`. The full generator module suite is **18 tests / 0 failures** (Changeability 1, Generator 3, RegenerationMerge 5, ThreeWayMerge 8, ToolDescription 1), exit 0. No live generated-app run was made in this turn, so the demo assertion is code-level only.
+Readings: `GeneratorTest` **3 tests / 0 failures**, exit 0; the emitted source at `target/gen-tool-result-test/src/main/java/com/example/crm/ai/CreateFollowupTool.java` carries `result.put("customerId", …)` and `result.put("note", …)`. The full generator module suite is **18 tests / 0 failures** (Changeability 1, Generator 3, RegenerationMerge 5, ThreeWayMerge 8, ToolDescription 1), exit 0. The generated-app demo `scripts/demo-generated-app.sh` then ran end to end: **PASS**, exit 0, **122 `ok` checks and 0 `FAIL`**, including the new check *and the snapshot carries the fields the create wrote*; the app was stopped and port 18080 has no listener. Output: `handoff/w56-demo-generated-2026-12-14.txt`.
 
 ---
 
@@ -152,7 +152,7 @@ W56 行的停止条件是「需改宿主写层而产品未确认」。宿主写�
 - `keelbase4j-generator/src/test/java/cn/com/keelbase/gen/GeneratorTest.java` —— 新增 `s2_the_create_tool_result_carries_the_fields_it_wrote`，生成项目并断言发出的源码里有这三条 put。
 - `scripts/demo-generated-app.sh:438` —— 效果清单的检查现在断言 `afterSnapshot` 里转义后的 `"note":` 键；只带 `resultId` 的快照会让演示失败，而不是靠「非空字符串」通过。
 
-读数：`GeneratorTest` **3 条 / 0 失败**，exit 0；生成源码 `target/gen-tool-result-test/src/main/java/com/example/crm/ai/CreateFollowupTool.java` 带 `result.put("customerId", …)` 与 `result.put("note", …)`。生成器全模块套件 **18 条 / 0 失败**（Changeability 1、Generator 3、RegenerationMerge 5、ThreeWayMerge 8、ToolDescription 1），exit 0。本轮未跑生成应用实栈，故演示断言只是代码层读数。
+读数：`GeneratorTest` **3 条 / 0 失败**，exit 0；生成源码 `target/gen-tool-result-test/src/main/java/com/example/crm/ai/CreateFollowupTool.java` 带 `result.put("customerId", …)` 与 `result.put("note", …)`。生成器全模块套件 **18 条 / 0 失败**（Changeability 1、Generator 3、RegenerationMerge 5、ThreeWayMerge 8、ToolDescription 1），exit 0。生成应用演示 `scripts/demo-generated-app.sh` 随后端到端跑通：**PASS**，exit 0，**122 条 `ok`、0 条 `FAIL`**，其中包含新增的「and the snapshot carries the fields the create wrote」；应用已停止，18080 无监听。输出见 `handoff/w56-demo-generated-2026-12-14.txt`。
 
 ---
 
@@ -170,3 +170,4 @@ W56 行的停止条件是「需改宿主写层而产品未确认」。宿主写�
 | `keelbase4j-generator/.../GeneratorTest.java` | `s2_the_create_tool_result_carries_the_fields_it_wrote` |
 | `keelbase4j-generator/target/gen-tool-result-test/.../CreateFollowupTool.java` | emitted source carrying the three result-map puts |
 | `scripts/demo-generated-app.sh:438` | the effects check requires the escaped `"note":` in `afterSnapshot` |
+| `handoff/w56-demo-generated-2026-12-14.txt` | the full generated-app demo run: PASS, exit 0, 122 ok / 0 FAIL |

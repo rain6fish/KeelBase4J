@@ -1,0 +1,134 @@
+== 1/4 install the modules ==
+== 2/4 generate the project ==
+generated 67 files into target\gen-demo
+== 3/4 build the generated project ==
+   jar: /d/Rain6fish/KeelBase4J/.claude/worktrees/zealous-booth-7b6c65/target/gen-demo/target/crm-0.1.0.jar
+== 4/4 run and exercise the trust loop ==
+   minting delegation tokens for alice / bob / carol
+  ok   tools exposed (R1/R3)
+  ok   the tool catalogue is closed to a plain user
+  ok   the catalogue carries a description
+  ok   the write tool's gate is the confirmation gate
+  ok   and its risk level derives the confirmation strategy
+  ok   it says how its result can be revoked
+  ok   the read tool runs by itself
+  ok   and there is nothing to revoke
+  ok   the object requires no invented dimension
+  ok   the policy answers the frozen object
+  ok   with the frozen default granularity
+  ok   and a twelve-hex content fingerprint
+  ok   the policy is closed to a plain user
+  ok   a policy write is accepted and comes back
+  ok   and the catalogue now shows that tool switched off
+  ok   and the disabled tool is refused at the gate
+  ok   a submission naming what cannot be applied is refused
+  ok   the answer names its conversation
+  ok   and reports the tool it used
+  ok   the reply is honestly attributed to no model
+  ok   a message routes to the read tool, and it ran
+  ok   a message naming no customer still reaches the write tool
+  ok   write tool is gated
+  ok   approve executes and records an effect
+  ok   and the decision comes back on the stream that asked
+  ok   audit chain verifies
+  ok   and reports the chain it walked
+  ok   the chain's state refuses an anonymous caller
+  ok   and refuses a caller who is not an administrator
+  ok   and answers the administrator
+  ok   the trace answers with its conversation and steps
+  ok   the caller's message is an input step
+  ok   and the reply is an assistant step
+  ok   and the tool it proposed is a tool_call step
+  ok   the conversation is listed among the caller's own
+  ok   and another caller's trace is refused
+  ok   and an unknown conversation is a 404
+  ok   an effect names the conversation that proposed it
+  ok   and its trace shows the decision a person took
+  ok   and the effect the approval produced
+  ok   the audit rows narrow to the caller asked about
+  ok   and carry the frozen row's own fields
+  ok   with no other caller's row in them
+  ok   the rows are refused to a plain caller
+  ok   the unfiltered window is wider: the other tool's rows are there
+  ok   and so is the block the object filter must leave out
+  ok   the object filter answers the write's own result row
+  ok   including the attempt written before the tool ran
+  ok   and the approval that let it through
+  ok   without the other tool's rows
+  ok   and without a block, which is a mention rather than a write
+  ok   or the proposal that was still waiting on a person
+  ok   with exactly those three rows and nothing else
+  ok   an object nothing wrote answers no rows, not the whole chain
+  ok   half an object filter is refused rather than widened
+  ok   a period ending before the write excludes it
+  ok   a period ending after the write includes it
+  ok   and the end of the period narrows the chain on its own
+  ok   capability list served in the frozen shape
+  ok   role is the contract's vocabulary
+  ok   no token => 401 (nothing runs anonymously)
+  ok   the provider list answers, empty rather than absent
+  ok   and the visit ping answers without claiming a record
+  ok   capabilities is served without a token (the shell reads it first)
+  ok   the module block is the contract's three keys, labelled as the module
+  ok   the effects list is paginated
+  ok   and reports the total it paged over
+  ok   and echoes the page it was asked for
+  ok   and the limit
+  ok   a row carries 'id' for the console
+  ok   a row carries 'toolName' for the console
+  ok   a row carries 'conversationId' for the console
+  ok   a row carries 'resultType' for the console
+  ok   a row carries 'resultId' for the console
+  ok   a row carries 'argsHash' for the console
+  ok   a row carries 'createdAt' for the console
+  ok   a row carries 'targetExists' for the console
+  ok   a row carries 'targetSoftDeleted' for the console
+  ok   a row carries 'targetTitle' for the console
+  ok   a row carries 'beforeSnapshot' for the console
+  ok   a row carries 'afterSnapshot' for the console
+  ok   a row carries 'compensationGroup' for the console
+  ok   a row carries 'parentEffectId' for the console
+  ok   and the snapshot holds what the tool produced
+  ok   and the snapshot carries the fields the create wrote
+  ok   and a row nobody revoked reports no revoke word
+  ok   a caller cannot ask for the whole table
+  ok   a live effect reports a target that is not deleted
+  ok   the audit chain verifies before the revoke
+  ok   revoke marks the effect revoked
+  ok   and soft-deletes the row it created
+  ok   which is still there — deleted, not gone
+  ok   the revocation left one line on the audit chain (8 -> 9)
+  ok   the approval executed, and its own response says so
+  ok   and it recorded the effect the write produced
+  ok   the stream reports the tool it started
+  ok   and asks for the confirmation the write waits on
+  ok   the write is attached to the customer the message named
+  ok   the decision arrives on the stream that was still open
+  ok   and says the write it approved ran
+  ok   the stream then closes with the conversation
+  ok   the events arrive in the order the console renders
+  ok   an undecided wait closes with done
+  ok   and carries no decision it cannot support
+  ok   the management stream is closed to a plain user (403)
+  ok   a non-owner is denied by the row check (403)
+  ok   an owner may update their own row
+  ok   own scope narrows the list to the caller's rows
+  ok   own scope keeps other owners' rows out
+  ok   the unrestricted scope sees every row
+  ok   the second entity accepts a write of its own
+  ok   and stamps the caller as its owner
+  ok   own scope narrows the second entity just the same
+  ok   and keeps the other owner's rows out of it
+  ok   the operations chain answers
+  ok   a business write is on it
+  ok   and it records who did it
+  ok   and a non-numeric identity leaves the numeric id null
+  ok   and how it ended
+  ok   the AI turns are not business operations
+  ok   the operations chain is closed to a plain user
+  ok   a token approved by eight at once writes exactly once
+
+PASS — generated app runs, the trust loop holds, and row scope is enforced
+EXIT=0
+
+[exited with code 0]
