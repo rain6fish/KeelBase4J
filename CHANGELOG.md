@@ -10,6 +10,23 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
+## [Unreleased]
+
+**English**
+
+### Changed
+
+- **The development line opens at `0.1.24-SNAPSHOT` after v0.1.23.** The post-release gate requires
+  `main` to be ahead of the latest release tag and the reactor version to be a SNAPSHOT greater than
+  the released one.
+
+**中文**
+
+### 变更
+
+- **开发线在 v0.1.23 之后开于 `0.1.24-SNAPSHOT`。** 发布后门禁要求 `main` 领先最新发布 tag，且
+  reactor 版本是高于该发布版本的 SNAPSHOT。
+
 ## [0.1.23] - 2026-12-14
 
 **English**
