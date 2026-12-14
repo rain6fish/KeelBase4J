@@ -37,7 +37,11 @@ import java.time.Instant;
 @Table(name = "audit_terminal_outbox")
 public class AuditTerminalOutbox {
 
-    /** Due, or due again after its lease ran out. The state a drainer picks rows in. */
+    /**
+     * Due, or due again after its lease ran out. The state a drainer picks rows in.
+     *
+     * 已到期，或租约过期后重新到期。排空端按这个状态挑行。
+     */
     public static final String STATUS_PENDING = "pending";
 
     /**
@@ -48,10 +52,18 @@ public class AuditTerminalOutbox {
      */
     public static final String STATUS_SENDING = "sending";
 
-    /** The chain row exists and {@link #chainRowId} names it; the terminal sentence is on the chain. */
+    /**
+     * The chain row exists and {@link #chainRowId} names it; the terminal sentence is on the chain.
+     *
+     * 链上行已存在，由 {@link #chainRowId} 点名；终局那句话已经在链上。
+     */
     public static final String STATUS_DISPATCHED = "dispatched";
 
-    /** Attempts exhausted. A counted incident, never deleted silently. */
+    /**
+     * Attempts exhausted. A counted incident, never deleted silently.
+     *
+     * 尝试次数耗尽。这是一次被计数的故障，绝不静默删除。
+     */
     public static final String STATUS_DEAD = "dead";
 
     /**

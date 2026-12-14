@@ -74,7 +74,11 @@ class TheStageThreeOutboxGuardsTest {
     private static final String LOCAL_CALLER = "stage3-local-ok";
     private static final String REMOTE_CALLER = "stage3-remote-ok";
 
-    /** Whether the tool saw a transaction while it ran. Reset per test. */
+    /**
+     * Whether the tool saw a transaction while it ran. Reset per test.
+     *
+     * 工具运行时是否看见了事务。每个测试重置。
+     */
     private static final AtomicBoolean SAW_TRANSACTION = new AtomicBoolean();
 
     @Autowired

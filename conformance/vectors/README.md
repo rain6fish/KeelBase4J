@@ -16,9 +16,12 @@ rain6fish/keelbase-contract/                    → this directory
 ├── confirmation-lifecycle-v1-vector.json
 ├── confirmation-lifecycle-v2-vector.json
 ├── failure-semantics-v1-vector.json
+├── failure-semantics-v2-vector.json
+├── audit-payload-actions-v1-vector.json
+├── ai-audit-log-outcome-v1-vector.json … ai-audit-log-outcome-v4-vector.json
 ├── wire-schema-registry.json           ← contract id → schema file (v1: two spellings)
 ├── wire-schema-registry-v2.json        ← the same index written one way — what the Java tests read
-└── schemas/                            ← v1 … v8 (+ samples)
+└── schemas/                            ← v1 … v9 (+ samples)
 
 KeelBase/Server-NestJS/specs/scenarios/         → scenarios/
 ├── golden-application-v1.json          ← the packs' `replay` (conformance-profile §2.4)
@@ -130,7 +133,10 @@ unnoticed.
 > | `governance-binding-v1` | `GovernanceBindingTest` |
 > | `confirmation-lifecycle-v1` | — (superseded by v2; kept as protocol history) |
 > | `confirmation-lifecycle-v2` | `ConfirmationLifecycleTest` + `ConfirmationLifecycle` |
-> | `failure-semantics-v1` | `FailureSemanticsTest` |
+> | `failure-semantics-v1` | — (superseded by v2; kept as protocol history) |
+> | `failure-semantics-v2` | `FailureSemanticsTest` |
+> | `audit-payload-actions-v1` | `AuditPayloadActionsTest` |
+> | `ai-audit-log-outcome-v4` | `AuditLogReadTest` + `ClaimReleaseTest` (the terminal `unknown` outcome also reaches `FailureSemanticsTest`) |
 > | `evidence-signature-v1` | — (no Java evidence-package emitter yet; kept as the cross-language pin for a future one) |
 > | `wire-schema-registry-v2.json` + `schemas/` | `PermissionWireTest` — the wire carriers are checked **against the schema**, not against a transcription of it: registry → schema file → `required` / `properties` / `additionalProperties` / `enum`, recursing into nested objects, array items and `$ref` |
 > | `scenarios/` | `ScenarioReplayTest` — the second carrier replays the packs' `replay` over HTTP and asserts their `expect` (JV-15 Slice 1). Entries this runtime cannot serve are classified and asserted, never skipped; three of the five packs are in replay scope (`security-showcase` and `failure-path` carry `replay: null` by ruling) |
