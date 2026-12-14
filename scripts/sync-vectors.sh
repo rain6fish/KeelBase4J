@@ -43,6 +43,12 @@
 # compared and written normalised to LF, so the snapshot stays byte-stable. CI runs this with
 # --check to gate drift.
 #
+# A local --check compares against the sibling clones' working trees, while CI checks both sources out
+# at the pinned refs — different comparison objects, so the two verdicts can disagree while nothing in
+# this repository moves. --check therefore prints, on its first lines, which commit each source sits
+# on and which pin CI uses for it; the pin is printed, never applied. See
+# conformance/vectors/README.md, "What a local `--check` compares".
+#
 # ── 中文 ──
 # 刷新、校验，或一步移动 vendored 契约快照的 pin。
 #
@@ -76,6 +82,10 @@
 #   scenarios/*.json                 行为级场景包（其 `replay` 就是运行时回放的 Extended 层中性重放语料）
 # 每个文件都动态收录（主仓新增向量、schema 或场景包，这里无需改动）；本仓有而上游没有的报为
 # "extra"。内容按 LF 归一化后比较与写入，快照因此保持字节稳定。CI 以 --check 跑它来拦漂移。
+#
+# 本地 `--check` 比的是兄弟克隆的工作树，而 CI 按钉住的 ref 检出两个来源——比对对象不同，所以本仓什么都
+# 没动，两边判决也可能不一致。故 `--check` 在头几行打印每个来源停在哪一个提交、以及 CI 会用它哪个 pin；
+# pin 只打印、从不施加。见 conformance/vectors/README.md 的「What a local `--check` compares」。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -182,6 +192,16 @@ pin_of() { # workflow-file
        f && /^[[:space:]]*ref:[[:space:]]*/ { sub(/^[[:space:]]*ref:[[:space:]]*/, ""); print; exit }' "$1"
 }
 
+# The scenario source's pin, read the same scoped way: the first `ref:` under
+# `repository: rain6fish/KeelBase` in ci.yml. Both checkout blocks sit in the `vector-drift` job.
+#
+# 场景来源的 pin，同样按作用域读：ci.yml 里 `repository: rain6fish/KeelBase` 下第一个 `ref:`。
+# 两个检出块都在 `vector-drift` job 里。
+main_pin_of() { # workflow-file
+  awk '/^[[:space:]]*repository:[[:space:]]*rain6fish\/KeelBase[[:space:]]*$/ { f = 1 }
+       f && /^[[:space:]]*ref:[[:space:]]*/ { sub(/^[[:space:]]*ref:[[:space:]]*/, ""); print; exit }' "$1"
+}
+
 # Rewrite that one scoped `ref:` line, keeping its indentation and every other line as-is.
 set_pin() { # workflow-file, tag
   local file="$1" tag="$2" tmp
@@ -277,8 +297,40 @@ dest_for() { # $1 = spec subdir, $2 = path relative to it
   esac
 }
 
+# The check header names its comparison objects. A bare `--check` reads the two sibling checkouts'
+# working trees; CI checks both out at the pinned refs, so the local and CI verdicts answer different
+# questions and can disagree while nothing in this repository moves. Printing what each source sits
+# on — and which pin CI would use for it — gives such a disagreement a name instead of leaving it
+# unexplained. The pin is read from ci.yml and deliberately NOT applied here. The same header is what
+# a bump's final self-verification prints: the contract side is then a tag export, not a checkout.
+#
+# check 头行写明比对对象。裸 `--check` 读的是两个兄弟检出的工作树；CI 按钉住的 ref 检出这两者，
+# 故本地与 CI 的判决回答的是不同问题，本仓什么都没动也可能不一致。打印每个来源停在哪、以及 CI
+# 会用它哪个 pin，能把这种不一致说清楚，而不是留着无从解释。pin 从 ci.yml 读出，这里**有意不施加**。
+# bump 末尾的自校验打印的是同一份头行：那时契约一侧是 tag 导出目录，不是检出。
+print_source() { # label, dir, pin
+  local label="$1" dir="$2" pin="$3" at note
+  at="$(git -C "$dir" describe --tags --always --dirty 2>/dev/null || true)"
+  if [ -z "$at" ]; then
+    printf '       %-10s %s — not a git checkout%s\n' "$label" "$dir" "${pin:+ (CI pin $pin)}"
+    return
+  fi
+  if [ -z "$pin" ]; then
+    note="no pin read from ci.yml"
+  elif [ "$at" = "$pin" ]; then
+    note="pin $pin — same commit"
+  else
+    note="not pin $pin — local check reads this tree, CI checks out the tag"
+  fi
+  printf '       %-10s %s @ %s — %s\n' "$label" "$dir" "$at" "$note"
+}
+
 if [ "$CHECK" -eq 1 ]; then
-  echo "check: vendored snapshot vs the contract ($CONTRACT_DIR) + scenarios ($MAIN_REPO_DIR/Server-NestJS/specs)"
+  CI_PIN="$( [ -f "$CI_WF" ] && pin_of "$CI_WF" || true)"
+  MAIN_PIN="$( [ -f "$CI_WF" ] && main_pin_of "$CI_WF" || true)"
+  echo "check: vendored snapshot vs its two sources (the pin is printed, not applied)"
+  print_source contract "$CONTRACT_DIR" "$CI_PIN"
+  print_source scenarios "$MAIN_REPO_DIR/Server-NestJS/specs" "$MAIN_PIN"
 else
   if [ -z "$BUMP_TAG" ]; then
     echo "source: contract $CONTRACT_DIR"

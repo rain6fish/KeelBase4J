@@ -75,6 +75,36 @@ Whether scenario packs belong in the contract is an open question, and this snap
 it by pretending they already do. The drift gate checks both sources, so neither half can rot
 unnoticed.
 
+## What a local `--check` compares
+
+`scripts/sync-vectors.sh --check` compares the snapshot against **the working trees** of the two
+sibling checkouts (`../keelbase-contract` and `../KeelBase` by default). CI compares the same
+snapshot against **the pinned tags** — the contract at `v1.28.0`, the scenario packs at `v1.5.2` —
+by checking both out at those refs. The comparison objects therefore differ: a local green says
+"matches the trees on this machine", a CI green says "matches the pinned versions". The two verdicts
+can disagree while nothing in this repository moves (a sibling clone sitting on `main` past its pin,
+or a refresh made from a working tree whose pin was never raised).
+
+The check prints, on its first lines, which commit each source sits on (`git describe`) and
+which pin CI uses for it, and says whether the two are the same commit — so such a disagreement has
+a name instead of looking unexplained. The pin is printed, never applied: a bare `--check` also
+serves as the verification of what a refresh is about to produce, and must run without fetching
+tags. `scripts/release-gate.sh` exports the pinned contract tag before calling `--check`, so that
+gate is stricter than a bare run on the protocol half.
+
+**中文**
+
+`scripts/sync-vectors.sh --check` 比对的是两个兄弟检出的**工作树**（默认 `../keelbase-contract`
+与 `../KeelBase`）；CI 把同一份快照比向**钉住的 tag**——契约 `v1.28.0`、场景包 `v1.5.2`——它按这
+两个 ref 分别检出。比对对象因此不同：本地绿说明「与本机上的那两棵树一致」，CI 绿才说明「与钉住的
+版本一致」。本仓什么都没动，两个判决也可能不一致（兄弟克隆停在 pin 之后的 `main` 上，或有人从工作
+树刷新过快照却没有抬 pin）。
+
+校验会在头几行打印每个来源停在哪一个提交（`git describe`）、CI 对它用的是哪个 pin，并说明两者
+是否同一提交——于是这种不一致有名字，而不是看起来无从解释。pin 只打印、从不施加：裸 `--check` 同时
+承担「刷新即将产生的来源」的验证职责，且必须能在不 fetch tag 的情况下跑。`scripts/release-gate.sh`
+调用 `--check` 前已经把钉住的契约 tag 导出，所以那道本机门禁在协议半边比裸跑更严。
+
 ## Moving the pin, and the weekly lag reminder
 
 - **Move it with one command:** `scripts/sync-vectors.sh --bump <tag>`. It rewrites the contract
