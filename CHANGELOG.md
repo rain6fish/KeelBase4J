@@ -10,7 +10,7 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
-## [Unreleased]
+## [0.1.23] - 2026-12-14
 
 **English**
 
@@ -29,12 +29,21 @@ Each version is written in two blocks — English first, then Chinese — marked
   sending or dead rows. No scheduler is added; the operator runbook is in `application.properties`.
 
 - **A terminal `unknown` outcome for a write that failed outside a wrapping transaction.** A remote
-  tool that fails after the call left the process, and a local write under
-  `keelbase.audit.terminal.mode=inline` that fails after writing, both may have landed. The terminal
+  tool that fails after the call left the process, a local write under
+  `keelbase.audit.terminal.mode=inline` that fails after writing, and a write through an engine
+  constructed without the outbox all may have landed. The terminal
   audit row says `unknown` instead of claiming `refused`; the claim stays held, and the same call is
   not retried on the assumption that it did nothing. The value is part of the frozen outcome
   vocabulary v4 (`ai-audit-log-outcome-v4-vector.json`, contract v1.28.0); a consumer that validates
   against an older vector treats it as outside the vocabulary.
+
+- **The `claim_settle` action is accepted as a word, not produced as a row.** Contract v1.25.0's
+  `audit-payload` v5 adds `claim_settle`, so a settle decision and its refusal can be recorded under
+  their own action instead of under `claim_release`. `AuditAction` carries the word and
+  `AuditPayloadActionsTest` reproduces the action-closure vector: v4 rejects the word, v5 accepts it,
+  and v5 adds exactly this one value over v4. No production path here writes it — the runtime settles
+  a write claim by moving the ledger row to `settled` — so the word never appears on this runtime's
+  chain. That absence is the declared boundary in the README, not an unclassified row.
 
 ### Changed
 
@@ -56,6 +65,28 @@ Each version is written in two blocks — English first, then Chinese — marked
   migrated — raw arguments were never stored, so keys cannot be recomputed; calls whose previous
   insertion order was already sorted keep the same key.
 
+- **The vendored contract snapshot moves to v1.28.0.** The snapshot carries outcome vocabulary v4
+  (`unknown`) and schema v9; the pin is read by both workflows from one place, and
+  `sync-vectors.sh --check` reports no drift against the contract tag and the scenario pack.
+
+- **The failure-semantics conformance test reads v2.** Every outcome in the vector is still handled;
+  v2's `confirmation_audience_mismatch_rejected` is reproduced only as far as this runtime has a
+  surface — the artifact's binding to the tool and arguments recorded when it was issued — and the
+  destination-binding gap is declared rather than silently passed.
+
+- **Two more coverage gaps are mirrored from the single source.** `record-review-not-applicable`
+  (this runtime declares no record class exempt from review) and `tool-output-not-in-audit-row`
+  (medium / this_package / partial) are now in the vendored registry; the registry exposes its entry
+  count so a test pins the mirrored list.
+
+- **MCP writes stay outside the local business transaction.** `McpToolAdapter` reports
+  `writesWithinTransaction() == false`, so the engine does not hold a local connection across a
+  remote call; such a write keeps the pre-outbox path and its stated residual.
+
+- **A clean checkout reaches the Java host in one command.** `scripts/host-up.sh` starts the
+  datastore and the generated host from a fresh checkout, and its runbook records the partial-load
+  trap.
+
 **中文**
 
 ### 新增
@@ -70,11 +101,18 @@ Each version is written in two blocks — English first, then Chinese — marked
   封顶（默认七天），不碰 pending、sending 与 dead 行。没有新增调度器；运维说明写在
   `application.properties`。
 
-- **未包在事务里的写失败时的终局 `unknown`。** 远端工具在调用离开本进程之后失败，以及
-  `keelbase.audit.terminal.mode=inline` 下本地写写完再抛，两者都可能已经落地。终局审计行写
+- **未包在事务里的写失败时的终局 `unknown`。** 远端工具在调用离开本进程之后失败、
+  `keelbase.audit.terminal.mode=inline` 下本地写写完再抛，以及不带 outbox 手工构造的引擎上的写，
+  都可能已经落地。终局审计行写
   `unknown`，而不是声称 `refused`；占位继续被持有，不得按「第一次什么都没做」的假设重试同一次调用。
   该值属于冻结的结局词表 v4（`ai-audit-log-outcome-v4-vector.json`，契约 v1.28.0）；按更旧向量
   校验的消费方会把它视为词表之外的值。
+
+- **`claim_settle` 是已接纳的词，不是本仓产出的行。** 契约 v1.25.0 的 `audit-payload` v5 新增
+  `claim_settle`，使落定决定及其拒绝能记在自己的动作下，而不是挂在 `claim_release` 下。`AuditAction`
+  带着这个词，`AuditPayloadActionsTest` 复现动作闭集向量：v4 拒绝该词、v5 接受，且 v5 相对 v4 恰好只加
+  这一个值。本仓没有任何生产写路径写它——运行时落定一份写占位的方式是把账上行移到 `settled`——故这个
+  词永远不会出现在本运行时的链上。**这个缺席就是 README 里的声明边界，不是一行没归类的记录。**
 
 ### 变更
 
@@ -89,6 +127,23 @@ Each version is written in two blocks — English first, then Chinese — marked
   （`CanonicalJson.stable`）推导，不再用插入序 JSON，于是同一次逻辑调用跨 JVM 得到同一个键，重启后
   的重试会接管已有写声明、而不是再写一次。控制台读的参数摘要对新行使用同一个稳定形态。存量行不迁移
   —— 原始参数从未落盘，键无法重算；旧插入序本就有序的调用保持同一个键。
+
+- **vendored 契约快照移到 v1.28.0。** 快照带着结局词表 v4（`unknown`）与 schema v9；pin 由两个工作流从
+  同一处读取，`sync-vectors.sh --check` 对契约 tag 与场景包报告无漂移。
+
+- **failure-semantics 一致性测试改读 v2。** 向量里的每个 outcome 仍被处理；v2 的
+  `confirmation_audience_mismatch_rejected` 只在运行时**有面**的那一半被复现——artifact 对签发时写下的
+  工具与参数的绑定——目的地绑定缺口被声明，而不是悄悄算通过。
+
+- **又两条覆盖缺口从单一真源镜像进来。** `record-review-not-applicable`（本运行时不声明任何记录类无需
+  复核）与 `tool-output-not-in-audit-row`（medium / this_package / partial）现在都在 vendored 登记表里；
+  登记表暴露条目数，好让测试钉住镜像清单。
+
+- **MCP 写保持在本地业务事务之外。** `McpToolAdapter` 报 `writesWithinTransaction() == false`，故引擎
+  不会在一次远端调用期间占着本地连接；这样的写保持 outbox 之前的路径与已声明的残余。
+
+- **干净检出用一条命令起 Java 宿主。** `scripts/host-up.sh` 从全新检出启动数据存储与生成的宿主，运行
+  手册记下部分灌库的坑。
 
 ## [0.1.22] - 2026-11-30
 
@@ -1996,7 +2051,8 @@ application depends on.
   发布什么一直是由 **reactor** 决定的，0.1.2 的 `release.yml` 头注已按实况写明。原文保留在上。]**
 - 运行时的会话存储是 **transcript，不是 memory**：没有嵌入、没有检索、没有记忆策略。
 
-[Unreleased]: https://github.com/rain6fish/KeelBase4J/compare/v0.1.22...HEAD
+[Unreleased]: https://github.com/rain6fish/KeelBase4J/compare/v0.1.23...HEAD
+[0.1.23]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.23
 [0.1.22]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.22
 [0.1.21]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.21
 [0.1.20]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.20
