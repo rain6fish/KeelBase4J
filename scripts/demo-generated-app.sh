@@ -429,6 +429,13 @@ done
 # 两条「带了这个字段」做不到的断言 —— 因为一个**存在但永远是 null** 的字段能通过那一条。快照必须真的装着
 # 工具产出了什么；而一行**没人试过撤销**的记录，必须报**没有**撤销词，而不是把 effect 自己的状态抄进去。
 check "and the snapshot holds what the tool produced" '"afterSnapshot":"' "$EFFECTS"
+# The create tool now records the fields it wrote, not only the id: the audit read face's fourth
+# question reads them from this snapshot. The escaped key is asserted, so a snapshot carrying only
+# `resultId` fails here rather than passing on a non-empty string.
+#
+# 新建工具现在记下它写了什么，不只是 id：审计读面的第四问正从这份快照取字段。断言的是**转义后的键**，
+# 故只带 `resultId` 的快照会在这里失败，而不是靠「非空字符串」蒙混过关。
+check "and the snapshot carries the fields the create wrote" '\"note\":' "$EFFECTS"
 check "and a row nobody revoked reports no revoke word" '"revokeStatus":null' "$EFFECTS"
 CAPPED=$(curl -s "$BASE/ai/tool-effects?page=1&limit=100000" -H "Authorization: Bearer $ALICE")
 # The trailing comma is load-bearing: `"limit":100` is a substring of `"limit":1000`, so without it a

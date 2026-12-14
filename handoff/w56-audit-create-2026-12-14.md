@@ -1,8 +1,8 @@
 # W56 — create audit rows record the fields they wrote: 4J-side reading / W56——新建审计行记下写入字段值：4J 侧读数
 
-**Nature / 性质**: independent verification and readings. **No 4J runtime or test change.** The source fix is in `KeelBase-Vue-Pro` at `d91ab36325` (local `main`, not pushed). Evidence level **E1** (source and test runs). **No E3** (the two-case real-stack gate was not executed), **no E4**.
+**Nature / 性质**: independent verification and readings, plus one follow-up generator change. **No 4J runtime change.** The host fix is in `KeelBase-Vue-Pro` at `d91ab36325` (local `main`, not pushed). Evidence level **E1** (source and test runs). **No E3** (the two-case real-stack gate was not executed), **no E4**.
 
-**性质**：独立复核与读数。**4J 运行时与测试均未改。** 源码修复在 `KeelBase-Vue-Pro` 的 `d91ab36325`（本地 `main`，未推送）。证据等级 **E1**（源码与测试运行）。**无 E3**（两例真栈门未执行），**无 E4**。
+**性质**：独立复核与读数，另加一处生成器补记。**4J 运行时未改。** 宿主修复在 `KeelBase-Vue-Pro` 的 `d91ab36325`（本地 `main`，未推送）。证据等级 **E1**（源码与测试运行）。**无 E3**（两例真栈门未执行），**无 E4**。
 
 **Baseline / 基线**: 4J worktree `claude/zealous-booth-7b6c65` at `732e3b3` (main `0e6a8e2` plus the W67 handoff commit); `KeelBase-Vue-Pro` local `main` `47f5eeb96e`, which contains `d91ab36325`, 11 commits ahead of `origin/main`.
 
@@ -56,19 +56,29 @@ The W56 tests pin both: `scripts/yd42-six-questions.test.mjs:441` (the fourth ce
 
 The stop condition in the W56 row is "needs a host write-layer change without product confirmation". The host layer **did** need the change, and the change was already authorised and landed by the W56 sibling session (`d91ab36325`); the pattern is the one accepted for the update row in W22. The 4J runtime already stores and projects the tool's result map, so changing it would either invent values the tool never returned or duplicate a rule that has one home.
 
-**No 4J code or test was modified in this session.** The only change in this worktree is this handoff file.
+**No 4J runtime was modified in this session.** The runtime already stores and projects the tool's result map; its tests are unchanged. After the host fix was verified, the user asked for the parallel generator gap to be closed too — that change is in section 9. The only other change in this worktree is this handoff file.
 
 ## 7. Not verified / boundaries
 
 1. **No real stack, no live page, no two-case gate.** The create fix is read at the composition level, not in a browser or on a live host. No E3 for W56.
 2. **Only `create_crm_customer`.** Other host create tools still return an id alone; their fourth cells are unchanged.
-3. **The 4J generated app still has the parallel gap.** `JavaGenerator`'s emitted write tool returns `{"success": true, "resultId": …}` only (`keelbase4j-generator/src/main/java/cn/com/keelbase/gen/JavaGenerator.java:2023-2025`), so a generated app's create row would still record no field values. This is outside W56's host path; changing generator output is a separate decision and was not taken here.
+3. **The 4J generated app's create tool now records the fields it wrote** (section 9). `JavaGenerator` emits `customerId` and `note` into the result map, so a generated app's create row no longer answers the fourth question with no field values. Pinned by `GeneratorTest`; the live generated-app demo was not run in this turn.
 4. **Old rows are not backfilled.** Create rows written before `d91ab36325` keep `after_snapshot={"id": …}` and the old wording.
 5. **Local only.** The host fix is an ancestor of local `main`, not pushed.
 
 ## 8. Duplicate dispatch and claim status
 
 The claim table (`KeelBase-Private/notes/会话认领约定.md:489`) records W56 as **closed on 2026-12-14** by the `w56-audit-create` sibling, with this same commit and the same "two-case gate not executed" boundary. This session was dispatched separately into a 4J worktree; it did not edit `KeelBase-Vue-Pro`, the claim table, or any shared checkout.
+
+## 9. Follow-up: the 4J generator's create tool
+
+The user asked for the generator's create tool to record its written fields too (2026-12-14: "生成器的新建工具也补上字段值"). The emitted write tool's result map now carries the fields it wrote, not only the id:
+
+- `keelbase4j-generator/src/main/java/cn/com/keelbase/gen/JavaGenerator.java:2025-2035` — after `result.put("resultId", saved.getId())`, it puts `customerId` and `note` from the saved entity. Both generated execution paths store this map as `afterSnapshot`, so a generated app's create row answers the fourth question with the note it wrote.
+- `keelbase4j-generator/src/test/java/cn/com/keelbase/gen/GeneratorTest.java` — new test `s2_the_create_tool_result_carries_the_fields_it_wrote` generates the project and asserts the three puts on the emitted source.
+- `scripts/demo-generated-app.sh:438` — the effects-list check now asserts the escaped `"note":` key inside `afterSnapshot`, so a snapshot carrying only `resultId` fails the demo instead of passing on a non-empty string.
+
+Readings: `GeneratorTest` **3 tests / 0 failures**, exit 0; the emitted source at `target/gen-tool-result-test/src/main/java/com/example/crm/ai/CreateFollowupTool.java` carries `result.put("customerId", …)` and `result.put("note", …)`. The full generator module suite is **18 tests / 0 failures** (Changeability 1, Generator 3, RegenerationMerge 5, ThreeWayMerge 8, ToolDescription 1), exit 0. No live generated-app run was made in this turn, so the demo assertion is code-level only.
 
 ---
 
@@ -120,19 +130,29 @@ W56 的两条测试分别钉住：`scripts/yd42-six-questions.test.mjs:441`（�
 
 W56 行的停止条件是「需改宿主写层而产品未确认」。宿主写层**确实**需要这次改动，而改动已由 W56 兄弟会话获准并落地（`d91ab36325`）；形状与 W22 已接受的更新行一致。4J 运行时本就把工具的结果 map 存下并投影，改它要么编出工具从未交回的值，要么给一条只有一个家的规则再安一个家。
 
-**本会话未改 4J 的运行时与测试。** 本 worktree 的唯一改动是这份交接件。
+**本会话未改 4J 运行时。** 它本就把工具的结果 map 存下并投影，测试也未改。宿主修复复核之后，用户要求把生成器的平行缺口也补上 —— 那处改动见第九节。本 worktree 的唯一其它改动是这份交接件。
 
 ## 七、未验证与边界
 
 1. **无真栈、无实页、无两例门。** 新建修复只在组合层读过，未在宿主或浏览器读过；W56 无 E3。
 2. **只限 `create_crm_customer`。** 宿主其它新建工具仍只交 id，第四格不变。
-3. **4J 生成物仍有平行缺口。** `JavaGenerator` 生成的新建工具只交 `{"success": true, "resultId": …}`（`keelbase4j-generator/src/main/java/cn/com/keelbase/gen/JavaGenerator.java:2023-2025`），故生成应用的建行仍不记字段值。它在 W56 的宿主路径之外；改生成物属于另一个决定，本次未做。
+3. **4J 生成应用的新建工具现在记下它写下的字段**（第九节）。`JavaGenerator` 把 `customerId` 与 `note` 放进了结果 map，故生成应用的新建行不再对第四问答「没有记下字段值」。由 `GeneratorTest` 钉住；本轮未跑生成应用实栈。
 4. **旧行不回填。** `d91ab36325` 之前写下的新建行仍是 `after_snapshot={"id": …}` 与旧文字。
 5. **仅本地。** 宿主修复是本地 `main` 的祖先，未推送。
 
 ## 八、重复派发与认领状态
 
 认领表（`KeelBase-Private/notes/会话认领约定.md:489`）已把 W56 记为 **2026-12-14 关闭**，由 `w56-audit-create` 兄弟会话完成，提交即 `d91ab36325`，边界同为「两例门未执行」。本会话是被另行派发到 4J worktree 的；未改 `KeelBase-Vue-Pro`、未改认领表、未碰任何共享检出。
+
+## 九、补记：4J 生成器的新建工具
+
+用户要求把生成器的新建工具也补上写入字段（2026-12-14「生成器的新建工具也补上字段值」）。生成的新建工具结果 map 现在带着它写下的字段，而不只是 id：
+
+- `keelbase4j-generator/src/main/java/cn/com/keelbase/gen/JavaGenerator.java:2025-2035` —— 在 `result.put("resultId", saved.getId())` 之后，从保存后的实体取 `customerId` 与 `note`。生成物的两条执行路径都把这个 map 存成 `afterSnapshot`，故生成应用的新建行按它写下的 note 回答第四问。
+- `keelbase4j-generator/src/test/java/cn/com/keelbase/gen/GeneratorTest.java` —— 新增 `s2_the_create_tool_result_carries_the_fields_it_wrote`，生成项目并断言发出的源码里有这三条 put。
+- `scripts/demo-generated-app.sh:438` —— 效果清单的检查现在断言 `afterSnapshot` 里转义后的 `"note":` 键；只带 `resultId` 的快照会让演示失败，而不是靠「非空字符串」通过。
+
+读数：`GeneratorTest` **3 条 / 0 失败**，exit 0；生成源码 `target/gen-tool-result-test/src/main/java/com/example/crm/ai/CreateFollowupTool.java` 带 `result.put("customerId", …)` 与 `result.put("note", …)`。生成器全模块套件 **18 条 / 0 失败**（Changeability 1、Generator 3、RegenerationMerge 5、ThreeWayMerge 8、ToolDescription 1），exit 0。本轮未跑生成应用实栈，故演示断言只是代码层读数。
 
 ---
 
@@ -146,3 +166,7 @@ W56 行的停止条件是「需改宿主写层而产品未确认」。宿主写�
 | `KeelBase-Vue-Pro/yudao-server/src/main/java/cn/iocoder/yudao/server/keelbase/CrmCustomerTools.java` | `CreateTool.execute` re-read and result map |
 | `keelbase4j-core/.../GovernedExecutionEngine.java:840-842` | after snapshot from the tool's result map |
 | `keelbase4j-core/.../web/EffectController.java:345` | after snapshot on the read face |
+| `keelbase4j-generator/.../JavaGenerator.java:2025-2035` | the emitted create tool records `customerId` and `note` |
+| `keelbase4j-generator/.../GeneratorTest.java` | `s2_the_create_tool_result_carries_the_fields_it_wrote` |
+| `keelbase4j-generator/target/gen-tool-result-test/.../CreateFollowupTool.java` | emitted source carrying the three result-map puts |
+| `scripts/demo-generated-app.sh:438` | the effects check requires the escaped `"note":` in `afterSnapshot` |

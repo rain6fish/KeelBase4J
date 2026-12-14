@@ -2023,6 +2023,16 @@ public class JavaGenerator {
                             Map<String, Object> result = new LinkedHashMap<>();
                             result.put("success", true);
                             result.put("resultId", saved.getId());
+                            // What this write produced, not only its id: the runtime stores the result
+                            // map as the ledger's after snapshot, and the audit read face's fourth
+                            // question reads the fields from it. Without them a create row says "no
+                            // field values recorded" while the write did record them.
+                            //
+                            // 这次写**产出了什么**，不只是它的 id：运行时把结果 map 存成台账的改后
+                            // 快照，审计读面的第四问正从那里取字段。缺了它们，新建行会说「没有记下
+                            // 字段值」，而这次写其实记了。
+                            result.put("customerId", saved.getCustomerId());
+                            result.put("note", saved.getNote());
                             return result;
                     """
                     .formatted(detail.name(), detail.name(), detail.name(), decap(detail.name()));

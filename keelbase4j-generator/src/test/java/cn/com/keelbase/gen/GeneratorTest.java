@@ -590,6 +590,39 @@ class GeneratorTest {
         }
     }
 
+    /**
+     * The create tool records what it wrote, not only the id.
+     *
+     * <p>The runtime stores the tool's result map as the ledger's {@code afterSnapshot}, and the audit
+     * console's fourth question ("what did it become") reads the fields from that snapshot. A create
+     * result carrying only {@code resultId} leaves the cell saying "no field values were recorded"
+     * while the write did record them. The assertion is on the emitted source because that is the
+     * artifact a deployment runs; the field names are the ones the generated entity declares.
+     *
+     * 新建工具记下它**写了什么**，不只是 id。
+     *
+     * <p>运行时把工具的结果 map 存成台账的 {@code afterSnapshot}，审计控制台的第四问（「改成了什么」）
+     * 正从那份快照取字段。只带 {@code resultId} 的新建结果会让那一格说「没有记下字段值」，而这次写其实
+     * 记了。断言落在**生成出来的源码**上，因为那才是部署实际运行的产物；字段名取生成实体自己声明的那几个。
+     */
+    @Test
+    void s2_the_create_tool_result_carries_the_fields_it_wrote() throws IOException {
+        BusinessSpec spec = new BusinessSpecParser().parse(REQUEST);
+        Path out = Path.of("target", "gen-tool-result-test");
+        deleteRecursively(out);
+        new JavaGenerator().generate(spec, out);
+
+        String tool = Files.readString(
+                out.resolve("src/main/java/com/example/crm/ai/CreateFollowupTool.java"));
+
+        assertTrue(tool.contains("result.put(\"resultId\", saved.getId());"),
+                "the runtime still needs the id it records the effect against");
+        assertTrue(tool.contains("result.put(\"customerId\", saved.getCustomerId());"),
+                "the result map carries the customer the follow-up was written for");
+        assertTrue(tool.contains("result.put(\"note\", saved.getNote());"),
+                "and the note — the field the audit read face's fourth question shows");
+    }
+
     private static List<File> javaFiles(Path root) throws IOException {
         List<File> files = new ArrayList<>();
         try (var stream = Files.walk(root)) {
