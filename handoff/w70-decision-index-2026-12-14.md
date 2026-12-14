@@ -119,9 +119,10 @@
 
 - **D80、D84 均已补正**（原文一字不动，只在条目末尾追加〔2026-12-14 复核 · W70〕注；D84 末列记录人同步补「用户（2026-12-10 裁定）」）。
 - 改动 = `决定索引.md` 两行、2 insertions / 2 deletions；表格列数保持 6，与相邻行一致。
-- **已提交**：私库 `fdf7ee42`（post-commit hook 把刚生成的 `ac3d2395` 改写成当前 SHA；内容不变）。提交只含
-  `KeelBase-Vue-Pro/决定索引.md` 一个文件、2 insertions / 2 deletions；同仓其它会话的改动未纳入。
-- **未推送**（用户只要求提交；且 post-commit hook 提示「工作时间只提交不推送」）。
+- **本文件已提交**：4J `f2cda58`（`docs(handoff): record the W70 verification and the D80/D84 corrections`；
+  post-commit hook 把刚生成的 `c3a962d` 改写为当前 SHA；`-s` 带 DCO 签名）。仅本文件 142 行。
+  先前被并发提交 `1212749` 卷入的部分已由 W2 会话拆分：`d758401` 只留其两个 CI 脚本，`1212749` 已无分支引用。
+- **未推送**（用户只要求提交；post-commit hook 提示「工作时间只提交不推送」）。
 
 ---
 
