@@ -10,7 +10,8 @@
  *   0  no release tag yet                                      → exit 0
  *   1  still on the tag, no commit after it                    → exit 1, names "has not advanced"
  *   0  a commit after the tag, reactor 0.1.23-SNAPSHOT         → exit 0
- *   1  a commit after the tag, reactor 0.1.23                  → exit 1, names "not a SNAPSHOT"
+ *   0  a commit after the tag, reactor 0.1.23                  → exit 0, names "release window"
+ *   1  a commit after the tag, reactor 0.1.22                  → exit 1, names "not greater"
  *   1  a commit after the tag, reactor 0.1.22-SNAPSHOT         → exit 1, names "not greater"
  *
  * Run: node --test scripts/check-post-release-bump.test.mjs
@@ -25,7 +26,8 @@
  *   0  尚无发布 tag                                         → 退出 0
  *   1  仍在 tag 上、之后没有提交                             → 退出 1，点名 "has not advanced"
  *   0  tag 之后有提交，reactor 为 0.1.23-SNAPSHOT            → 退出 0
- *   1  tag 之后有提交，reactor 为 0.1.23                     → 退出 1，点名 "not a SNAPSHOT"
+ *   0  tag 之后有提交，reactor 为 0.1.23                     → 退出 0，点名 "release window"
+ *   1  tag 之后有提交，reactor 为 0.1.22                     → 退出 1，点名 "not greater"
  *   1  tag 之后有提交，reactor 为 0.1.22-SNAPSHOT            → 退出 1，点名 "not greater"
  *
  * 运行：node --test scripts/check-post-release-bump.test.mjs
@@ -109,11 +111,18 @@ test('a commit after the tag with a greater SNAPSHOT is green — tag 之后有�
   assert.match(r.stderr, /reactor is 0\.1\.23-SNAPSHOT/)
 })
 
-test('a commit after the tag without SNAPSHOT is red — tag 之后有提交但不是 SNAPSHOT，判红', () => {
-  commitPom(repo, '0.1.23', 'forgot the SNAPSHOT')
+test('a commit after the tag with a greater release version is the release window — tag 之后是更高的发布版本，判绿', () => {
+  commitPom(repo, '0.1.23', 'the release commit')
+  const r = runGate(repo)
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
+  assert.match(r.stderr, /release window: reactor is 0\.1\.23/)
+})
+
+test('a release version equal to the tag is red — 发布版本等于 tag，仍是停在已发布线上，判红', () => {
+  commitPom(repo, '0.1.22', 'still the released version')
   const r = runGate(repo)
   assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`)
-  assert.match(r.stderr, /not a SNAPSHOT/)
+  assert.match(r.stderr, /not greater than the released 0\.1\.22/)
 })
 
 test('a SNAPSHOT equal to the released version is red — SNAPSHOT 不高于发布版本，判红', () => {
