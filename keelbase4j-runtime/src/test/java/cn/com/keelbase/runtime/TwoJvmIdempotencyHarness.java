@@ -23,14 +23,14 @@ import org.springframework.context.ConfigurableApplicationContext;
  * whether the two JVMs derived one key; the database assertions after both exit see whether that one
  * key produced one claim and one effect.
  *
+ * <p>Arguments: {@code order customerId note conversationId dbUrl dbUser dbPassword}. The order is
+ * {@code forward} or {@code reverse}; the database is the one the parent started.
+ *
  * <p>巡检的一方：对共享库引导真实运行时，按要求的插入序拼出同一次逻辑调用，先打印本 JVM 算出的键，再执行。
  *
  * <p>进程边界正是要点。{@code Map.of} 的迭代序每个 JVM 各自加盐，两个 Spring AI 入口又保留模型 JSON
  * 的文档序，故同一次逻辑调用在两个进程里可以被拼成不同顺序。执行前打印 {@code KEY}，让父测试看见两个
  * JVM 是否算出了同一个键；两者退出后，数据库断言再看这个键是否只落下一份写声明与一条副作用。
- *
- * <p>Arguments: {@code order customerId note conversationId dbUrl dbUser dbPassword}. The order is
- * {@code forward} or {@code reverse}; the database is the one the parent started.
  */
 public final class TwoJvmIdempotencyHarness {
 
@@ -56,6 +56,7 @@ public final class TwoJvmIdempotencyHarness {
                 .web(WebApplicationType.SERVLET)
                 .run("--server.port=0",
                         "--spring.datasource.url=" + dbUrl,
+                        "--spring.datasource.driver-class-name=" + driverOf(dbUrl),
                         "--spring.datasource.username=" + dbUser,
                         "--spring.datasource.password=" + dbPassword)) {
             GovernedExecutionEngine engine = context.getBean(GovernedExecutionEngine.class);
@@ -83,5 +84,16 @@ public final class TwoJvmIdempotencyHarness {
                     + " effectId=" + outcome.effectId());
             System.out.println("CHAIN valid=" + audit.verify().valid());
         }
+    }
+
+    /**
+     * The driver for the database the parent points this JVM at. {@code application.properties} pins H2,
+     * so a PostgreSQL run must override it or the DataSource keeps the H2 driver and rejects the URL.
+     *
+     * <p>{@code application.properties} 把驱动钉成 H2，故 PostgreSQL 那一腿必须显式覆盖，否则数据源仍是
+     * H2 驱动、会拒绝这个 URL。
+     */
+    private static String driverOf(String dbUrl) {
+        return dbUrl.startsWith("jdbc:postgresql:") ? "org.postgresql.Driver" : "org.h2.Driver";
     }
 }
