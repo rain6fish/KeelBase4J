@@ -137,7 +137,7 @@ bash scripts/demo-springai-task.sh    # 真模型驱动框架自己的多步循�
 | 主张 | 证据 | 边界 |
 |---|---|---|
 | 冻结协议向量被复现 | 8 个随仓向量 → `CanonicalJsonTest` · `AuditChainTest` · `DelegationTokenTest` · `RiskLevelTest` · `GovernanceBindingTest` · `ConfirmationLifecycleTest` | 快照必须与主仓一致，由 CI 的 `vector-drift` 拦 |
-| 失败语义按向量处置 | `FailureSemanticsTest` | — |
+| 失败语义按向量处置 | `FailureSemanticsTest` | 每个结局都有复现或声明；目的地绑定为声明边界，未实现 |
 | 调用方不能自称身份或权限 | `AuthenticationTest` | 身份是薄 SPI；默认适配器把主体映射到已声明的本地事实 |
 | 能力决策与数据范围彼此分离 | `PermissionWireTest` · `AuthorizationMappingTest` · `ScopeFilterTest` | 规则是代码里声明的（交付档 A） |
 | 没有人批准，写操作不执行 | `TrustLoopTest` | — |

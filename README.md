@@ -166,7 +166,7 @@ column is where to look; the last column is the honest boundary of the claim.
 | Claim | Evidence | Boundary |
 |---|---|---|
 | The frozen protocol vectors reproduce | 8 vendored vectors → `CanonicalJsonTest` · `AuditChainTest` · `DelegationTokenTest` · `RiskLevelTest` · `GovernanceBindingTest` · `ConfirmationLifecycleTest` | the snapshot must match the main repo; CI `vector-drift` enforces it |
-| Failure dispositions follow the vector | `FailureSemanticsTest` | — |
+| Failure dispositions follow the vector | `FailureSemanticsTest` | every outcome is reproduced or declared; destination binding is declared, not implemented |
 | A caller cannot state who it is or what it may do | `AuthenticationTest` | identity is a thin SPI; the default adapter maps a subject to declared local facts |
 | Capability decision and row range stay separate | `PermissionWireTest` · `AuthorizationMappingTest` · `ScopeFilterTest` | rules are declared in code (delivery tier A) |
 | A write is not executed until a human approves | `TrustLoopTest` | — |
@@ -376,6 +376,14 @@ row. If this repository ever takes an external write, or the first project requi
 change is two row writes (the settle and its refusal) plus one behaviour vector — not a new product
 line.
 
+**`confirmation_audience_mismatch_rejected` is a declared boundary, not a produced behaviour.**
+`FailureSemanticsTest` reproduces the artifact's binding to the tool and exact arguments; the
+runtime's tools carry no destination, `confirmation_requests` records none, and the approval tail
+re-resolves the tool by name and executes. A host that can re-point a tool's target between issue and
+approval — a changed MCP `server-url` under the same alias, a swapped implementation under the same
+name — is not protected here. Deployments must clear pending confirmations when re-pointing a tool,
+or keep the destination identity in the tool name.
+
 ## 契约覆盖
 
 `conformance/vectors/` 下的快照对应契约 **v1.28.0**。该版本有一个成员在这里**尚未实现完整形态**：
@@ -402,6 +410,11 @@ JDK 内**没有 SM2/SM3** —— Temurin 17 与 25 上所有 `SM3`/`SM2` 算法�
 而本仓没有这条路径：按 2026-12-07 的 A + 修订 D 边界，本仓不承接外部写。故这个词永远不会出现在本运行时
 的链上；**这个缺席就是声明边界，不是一行没归类的记录**。若本仓将来承接外部写、或首个项目要求该动作，
 改动是两次行写入（落定与其拒绝）加一条行为向量 —— 不是新开产品线。
+
+**`confirmation_audience_mismatch_rejected` 是声明边界，不是本仓产出的行为。** `FailureSemanticsTest`
+复现的是工件对工具与精确参数的绑定；本运行时的工具不带目的地，`confirmation_requests` 不记，批准尾段
+按名字重新解析工具并执行。若宿主能在签发与批准之间改指工具目标 —— 同一别名换 MCP `server-url`、同一
+名字换实现 —— 这里不提供保护。部署方改指工具时必须清空待决确认，或把目的地身份保留在工具名里。
 
 ---
 
