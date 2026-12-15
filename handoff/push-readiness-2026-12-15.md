@@ -228,11 +228,11 @@ described has landed; what still keeps this hour unusable is the guard itself.
    `handoff/gitee-v0123-verify-2026-12-15.md`，写着 Gitee 发行版页不存在、请用户决定，而工作树已改成
    「三版已补建」。`gitee-verify` 会话现已把更正提交为 `752ff18`（一个文件、+50/−35、未推送）。
    已核实：`git show --stat 752ff18` 只列这一个文件，该文件在工作树里已干净。
-2. **这 11 笔没经过 CI**——尚未推送，`conformance` / `vector-drift` / `bilingual-comments` 都没在
-   `0bed230` 上跑过。本地证据只有：`TwoJvmIdempotencyTest` 在 PostgreSQL 上于 `00a58b2` 通过（P0-03 复跑）、
-   `AuditPayloadActionsTest` 在 `4cb1a0c` 9/9；`0bed230` 上没有完整的 `release-gate.sh` 记录。
+2. **这 12 笔没经过 CI**——尚未推送，`conformance` / `vector-drift` / `bilingual-comments` 都没在
+   `752ff18` 上跑过。本地证据只有：`TwoJvmIdempotencyTest` 在 PostgreSQL 上于 `00a58b2` 通过（P0-03 复跑）、
+   `AuditPayloadActionsTest` 在 `4cb1a0c` 9/9；尖端上没有完整的 `release-gate.sh` 记录。
 3. `gitee` 只是 4J 的镜像；私库只有 `origin` 一条远端。
-4. 4J 的两处脏文件、私库的一批脏文件都是别人在途的工作。私库跑一次 `git add -A` 会把仍在被写的认领表和
+4. 4J 的一处脏文件、私库的一批脏文件都是别人在途的工作。私库跑一次 `git add -A` 会把仍在被写的认领表和
    那张测试 JPEG 一起卷走。
 
 ### 命令形状（19:00 +0800 之后，不用 force、不带 `--tags`）

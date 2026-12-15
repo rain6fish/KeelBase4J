@@ -388,3 +388,32 @@ v0.1.23 — write-key stability and the level-2 outbox / 写键稳定与第 2 �
 
 未核：Gitee 建发行版本身（按任务要求未执行）；Gitee blob 链接状态（脚本请求 405）；Gitee 网页的
 确切按钮文案（可能有出入）。
+
+### 7. Creation and correction record (2026-12-15, after the user said yes)
+
+The three Gitee releases had already been created at 12:07 by a sibling session
+(`1455409` v0.1.21, `1455411` v0.1.22, `1455412` v0.1.23; each `target_commitish` = the tag's peel
+commit, `prerelease=false`). This session did not create duplicate pages. It verified each one:
+
+- v0.1.21 and v0.1.23: body byte-identical to the draft above (v0.1.23 carries the W44 stage-3 bullet);
+  the only difference on v0.1.23 is two trailing newlines.
+- v0.1.22: the body carried the incorrect `0.1.22-SNAPSHOT` bullet copied from GitHub. Corrected with
+  `PATCH /releases/1455411` (HTTP 200; name, tag name and target unchanged; body now byte-identical
+  to the draft; U+FFFD count 0). The tag was not touched.
+- All three pages answer 200 to a browser UA; `/releases/latest` redirects to v0.1.23.
+- Still open: whether to apply the same one-line correction to the GitHub v0.1.22 release body
+  (`gh release edit`, tag untouched).
+
+### 7. 补建与更正记录（2026-12-15，用户确认之后）
+
+Gitee 三版发行版已由同组会话在 12:07 建好（`1455409` v0.1.21、`1455411` v0.1.22、`1455412`
+v0.1.23；`target_commitish` 均为 tag 的 peel 提交，`prerelease=false`）。本会话没有再建重复页，
+逐版核对如下：
+
+- v0.1.21 与 v0.1.23：正文与上面草案逐字一致（v0.1.23 带 W44 第 3 档条目）；v0.1.23 仅多两个行尾
+  换行。
+- v0.1.22：正文带着从 GitHub 抄来的错误 `0.1.22-SNAPSHOT` 条目。已用 `PATCH /releases/1455411`
+  更正（HTTP 200；标题、tag 名与 target 未变；正文现与草案逐字一致；U+FFFD 计数 0）。tag 未动。
+- 三版页面用浏览器 UA 访问均 200；`/releases/latest` 跳到 v0.1.23。
+- 仍待决定：是否把同一处一行更正也施加到 GitHub v0.1.22 的 Release 正文（`gh release edit`，tag
+  不动）。
