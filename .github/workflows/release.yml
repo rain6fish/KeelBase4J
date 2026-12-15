@@ -15,6 +15,16 @@
 #   GPG_SECRET_KEY  — ASCII-armored export of the signing key (gpg --armor --export-secret-keys <id>)
 #   GPG_KEY_ID      — the signing key's id
 #   GPG_PASSPHRASE  — that key's passphrase
+#   GITEE_TOKEN     — Gitee personal access token for the release page (scope `projects`); until it is
+#                     set, the `release-pages` job fails with the manual checklist and Central stands
+#
+# 必需仓库 secrets（Settings → Secrets and variables → Actions）：
+#   CENTRAL_TOKEN_USERNAME / CENTRAL_TOKEN_PASSWORD —— Maven Central Portal 用户令牌
+#   GPG_SECRET_KEY  —— 签名钥匙的 ASCII-armored 导出
+#   GPG_KEY_ID      —— 签名钥匙的 id
+#   GPG_PASSPHRASE  —— 该钥匙的口令
+#   GITEE_TOKEN     —— 建 Gitee 发行版用的私人令牌（scope `projects`）；未设置时 `release-pages` job
+#                      以手工清单失败，Central 已发布的构件不受影响
 #
 # Signing lives here rather than on a developer machine on purpose: a release should not require a
 # private key in anybody's ~/.gnupg to be reproducible.
@@ -329,3 +339,50 @@ jobs:
             -pl 'keelbase4j-springai,!keelbase4j-runtime' -am \
             -Dkeelbase.contract.version="$KEELBASE_CONTRACT_VERSION" \
             -Dgpg.keyname="${{ secrets.GPG_KEY_ID }}" -Dgpg.passphrase="$GPG_PASSPHRASE"
+
+  # The pages are created only after Central has accepted the artifacts: `needs: publish` is
+  # success-gated by default, so a failed or timed-out deploy never reaches a page step, and a page
+  # cannot exist while the package does not. It runs in its own job so the job that holds the GPG key
+  # and the Central token keeps `contents: read`; only this one gets a writable token.
+  #
+  # Both steps are upserts: an existing page is edited, not duplicated, so after a partial success the
+  # failed jobs can be re-run on their own. The title and body come from `docs/releases/<tag>.md` in
+  # the tagged tree (see that directory's README). A missing file fails this job with the manual
+  # checklist and leaves Central and the GitHub page standing — the tag cannot be re-cut, so the
+  # pipeline must not pretend a forgotten file is recoverable by failing before publishing.
+  #
+  # 这些页只在 Central 接受构件之后才建：`needs: publish` 默认只在成功时放行，所以失败或超时的部署
+  # 永远到不了建页步骤，页也不可能先于包存在。它单独成一个 job，是为了让握着 GPG 私钥与 Central 凭据
+  # 的那个 job 保持 `contents: read`；只有这里拿到可写令牌。
+  #
+  # 两步都是 upsert：已存在的页只改不重造，所以部分成功之后可以只重跑失败的 job。标题与正文取自
+  # tagged 树里的 `docs/releases/<tag>.md`（约定见该目录的 README）。文件缺失会让本 job 红着失败并给出
+  # 手工清单，Central 与 GitHub 页照旧成立——tag 重打不了，流水线不能把「忘了写文件」假装成「发布前失败
+  # 还有救」。
+  release-pages:
+    name: Create the release pages (GitHub, Gitee)
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: GitHub release page — create, or edit the body it already has
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release-pages.sh github "$GITHUB_REF_NAME"
+
+      - name: Gitee release page — create, or edit the body it already has
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: bash scripts/release-pages.sh gitee "$GITHUB_REF_NAME"
+
+      - name: Both pages carry the notes file, verbatim
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: bash scripts/release-pages.sh verify "$GITHUB_REF_NAME"
