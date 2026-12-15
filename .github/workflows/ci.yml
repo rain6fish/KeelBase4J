@@ -44,6 +44,11 @@
 #      kind of gate as 3: the rule lives in a user-level file that no job reads, and the three bodies it
 #      did find were found by eye. Only the commits an event adds are judged — never the history behind
 #      them, where the rule was not yet in force.
+#  10. postgres-dialect — the core's PostgreSQL migrations are applied and validated against a real
+#      PostgreSQL 17, not only against their H2 twin. The test has always been guarded on
+#      `KEELBASE_PG_URL`, and nothing ever set it, so CI recorded the test as skipped on every push; a
+#      guard nobody opens measures nothing. The job asserts that the test ran rather than that the build
+#      was green, because a skipped class also leaves the build green.
 #
 # ── 中文 ──
 #
@@ -81,6 +86,10 @@
 #      中文块在后、不带 `Co-Authored-By`。这不是一致性声明，而是与第 3 条同类的闸：那条规则写在一份没有
 #      任何 job 去读的用户级文件里，而它确实逮到的三笔正是靠人眼看出来的。只判一次事件新增的提交 —— 绝不判
 #      它们背后的历史，那里规矩尚未生效。
+#  10. postgres-dialect —— 核心的 PostgreSQL 迁移被应用并校验在真的 PostgreSQL 17 上，而不只是在 H2 双胞胎上。
+#      这条测试一直由 `KEELBASE_PG_URL` 把守，而没有任何东西提供过它，于是 CI 每次推送都把它记成 skipped；
+#      一道没人打开的门量不到任何东西。这个 job 断言的是**测试跑了**，而不是构建是绿的 —— 一个被跳过的类
+#      同样让构建保持绿色。
 name: CI
 
 # Maven Central rate-limits by egress address, and runners share addresses: run 46214211660 was reddened
@@ -208,6 +217,135 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$rc"
+
+  postgres-dialect:
+    name: The third dialect runs on a real PostgreSQL
+    runs-on: ubuntu-latest
+    # Why this is a job of its own, and what it is allowed to claim.
+    #
+    # `PostgresMigrationTest` has existed since the third dialect did and has never run here: it skips
+    # itself without `KEELBASE_PG_URL`, and no workflow ever set one, so every run recorded it as
+    # skipped — a green build that measured nothing. This job supplies the database it has been waiting
+    # for. The conformance job keeps its two JDK legs against H2 and is left alone: a service container
+    # there would start a database for both legs and apply the same migrations twice, and the runtime
+    # module has its own `KEELBASE_PG_URL`-guarded tests that expect to own a database (cross-process
+    # claims on a shared schema). This job owns its database and runs one class in it.
+    #
+    # The baseline JDK is deliberate: the question is whether the copied DDL applies and validates on
+    # PostgreSQL, not whether it does so on two JDKs. A second leg would repeat the same migrations.
+    #
+    # 为什么这是一个独立的 job，以及它被允许声称什么。
+    #
+    # `PostgresMigrationTest` 自第三方言存在起就在，却从未在这里跑过：没有 `KEELBASE_PG_URL` 时它自己跳过，
+    # 而没有任何工作流提供过它，于是每一轮都把它记成 skipped —— 一次什么都没量到的绿色构建。这个 job 提供它
+    # 一直在等的那个数据库。conformance job 的两条 JDK 腿仍跑在 H2 上、保持不动：在那里加 service container
+    # 会让两条腿各起一个库、把同一批迁移应用两遍，而 runtime 模块另有一批由 `KEELBASE_PG_URL` 把守、期望独占
+    # 一个数据库的测试（共享 schema 上的跨进程认领）。这个 job 独占自己的数据库，且只跑一个类。
+    #
+    # 用基线 JDK 是有意的：问题在于复制来的 DDL 能否在 PostgreSQL 上应用并通过校验，不在于能否在两个 JDK 上
+    # 都如此。第二条腿只会把同一批迁移再跑一遍。
+    services:
+      postgres:
+        # A major tag rather than a digest, unlike the scanner image below: the demo script runs the
+        # same tag, and the digest could not be resolved where this job was written. Whoever can pull
+        # it should pin it by digest, as `dependency-scan` does.
+        #
+        # 用的是大版本标签而非摘要，与下面扫描器镜像不同：演示脚本跑的就是同一个标签，而写这个 job 的地方解析
+        # 不出摘要。能拉取它的人应当像 `dependency-scan` 那样按摘要钉死。
+        image: postgres:17
+        env:
+          POSTGRES_DB: keelbase
+          POSTGRES_USER: keelbase
+          POSTGRES_PASSWORD: keelbase
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U keelbase -d keelbase"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # The names the test reads. User and password match the service above; the two core classes that
+      # read these variables have different defaults, so both are stated rather than left implicit.
+      #
+      # 测试读的那些名字。用户与口令与服务一致；读这些变量的两个核心测试类默认值不同，故两样都写明、不靠默认。
+      KEELBASE_PG_URL: jdbc:postgresql://localhost:5432/keelbase
+      KEELBASE_PG_USER: keelbase
+      KEELBASE_PG_PASSWORD: keelbase
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      # The service's health check is what the runner waits on; this is the same question asked from
+      # the job side. The first connection is made here, so a database that never came up is a red
+      # that names itself instead of a test timeout.
+      #
+      # runner 等的是服务的健康检查，而这一步从 job 侧问同一个问题。第一次连接发生在这里，于是一个从未起来的
+      # 数据库是一道说得清自己的红，而不是一次测试超时。
+      - name: PostgreSQL accepts connections before the test connects
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            if docker exec "${{ job.services.postgres.id }}" \
+                 pg_isready -U keelbase -d keelbase >/dev/null 2>&1; then
+              echo "PostgreSQL accepted connections after $attempt attempt(s)"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::the PostgreSQL service never accepted connections"
+          docker logs "${{ job.services.postgres.id }}" || true
+          exit 1
+      # One class, and the reactor it needs: the core depends on the protocol module, and the filter
+      # matches nothing there, hence `failIfNoSpecifiedTests=false`.
+      #
+      # 只跑一个类，外加它需要的 reactor：core 依赖 protocol 模块，而过滤器在那边匹配不到任何东西，故加
+      # `failIfNoSpecifiedTests=false`。
+      - name: The third dialect applies and validates on a real PostgreSQL
+        run: >-
+          mvn -B -ntp -pl keelbase4j-core -am test
+          -Dtest=PostgresMigrationTest
+          -Dsurefire.failIfNoSpecifiedTests=false
+      # The whole reason this job exists. `@EnabledIfEnvironmentVariable` turns a missing URL into a
+      # skip, and a skip exits 0 — so the surefire report is read back, and a class that did not run
+      # fails here rather than being reported as a pass it never was.
+      #
+      # 这就是这个 job 存在的全部理由。`@EnabledIfEnvironmentVariable` 会把缺失的 URL 变成跳过，而跳过以 0
+      # 退出 —— 所以这里把 surefire 报告读回来：没跑起来的类在这里失败，而不是被报成一个它从来不是的通过。
+      - name: The test ran instead of being skipped
+        run: |
+          set -euo pipefail
+          report='keelbase4j-core/target/surefire-reports/TEST-cn.com.keelbase.coretest.PostgresMigrationTest.xml'
+          if [ ! -f "$report" ]; then
+            echo "::error::$report is absent — the class did not run"
+            exit 1
+          fi
+          read_attr() {
+            grep -oE "$1=\"[0-9]+\"" "$report" | head -n1 | tr -dc '0-9' || true
+          }
+          for name in tests skipped failures errors; do
+            value=$(read_attr "$name")
+            case "$value" in
+              ''|*[!0-9]*) echo "::error::could not read $name from $report" >&2; exit 1 ;;
+            esac
+            printf '%s=%s\n' "$name" "$value"
+          done
+          tests=$(read_attr tests)
+          skipped=$(read_attr skipped)
+          failures=$(read_attr failures)
+          errors=$(read_attr errors)
+          {
+            echo '### PostgreSQL dialect'
+            echo ''
+            echo "tests=$tests skipped=$skipped failures=$failures errors=$errors"
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          if [ "$tests" -lt 1 ] || [ "$skipped" -ne 0 ] || [ "$failures" -ne 0 ] || [ "$errors" -ne 0 ]; then
+            echo "::error::PostgresMigrationTest was skipped or did not pass — a skipped class is the state this job exists to end"
+            exit 1
+          fi
 
   vector-drift:
     name: Vendored snapshot matches its sources
