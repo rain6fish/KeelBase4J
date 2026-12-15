@@ -55,6 +55,16 @@
 #
 # Output: one PASS/FAIL per dimension, then a single summary line; exit 0 only when nothing failed.
 #
+# A local install shadows Maven Central for every coordinate it touches. The `mvn install` below
+# (`-pl keelbase4j-runtime -am`) writes this tree's `keelbase4j-core`, `keelbase4j-protocol` and the
+# rest into `~/.m2` under this tree's version — the very version a release is about to publish — and
+# that copy wins over Central for the same group:artifact:version. A consumer can then pass on local
+# bytes while a clean machine fails, or run bytes Central never received. Run release checks against
+# an isolated repository (`mvn -Dmaven.repo.local="$dir" ...`), not `~/.m2`. To ask whether Central
+# actually holds one coordinate, resolve it into an empty repository:
+#   mvn -Dmaven.repo.local="$(mktemp -d)" dependency:get -Dartifact=cn.com.keelbase:keelbase4j-core:<version>
+# which fails when only a local copy exists. Do not edit or delete `~/.m2`; isolate it.
+#
 # —— 中文 ——
 #
 # KeelBase4J 的发布门禁：一条命令证明本仓对自己声称的每件事仍然成立。
@@ -98,6 +108,15 @@
 # 用 `bash` 调用，理由与那些 demo 脚本相同：本仓的开发平台上可执行位提交不进去，索引里是 100644。
 #
 # 输出：每维一行 PASS/FAIL，末尾一行汇总；只有全不失败才退 0。
+#
+# 本地 install 会遮蔽 Maven Central。下面那条 `mvn install`（`-pl keelbase4j-runtime -am`）把本树的
+# `keelbase4j-core`、`keelbase4j-protocol` 等以本树的版本装进 `~/.m2` —— 正是这次发布即将发出的那个版本 ——
+# 而同一 group:artifact:version 之下，这份副本胜过 Central。于是消费者可能在本机拿本地字节判绿、在干净机器
+# 上判红，或跑着 Central 从未收到的字节。发布相关的核验请用隔离的本地仓库
+# （`mvn -Dmaven.repo.local="$dir" ...`），不要用 `~/.m2`。要问 Central 对某个坐标到底有没有内容，就把它
+# 解析进一个空仓库：
+#   mvn -Dmaven.repo.local="$(mktemp -d)" dependency:get -Dartifact=cn.com.keelbase:keelbase4j-core:<version>
+# 只有本地副本时它失败。不要改动或删除 `~/.m2`，隔离它。
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
