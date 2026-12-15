@@ -48,7 +48,7 @@ node scripts/check-object-key-contract.mjs --strict  # 单一定义：conformanc
 node scripts/check-host-object-key.mjs            # 旧闸：源码字面量跨仓比对（--host / KEELBASE_VUEPRO_DIR；--self-test 自检）
 
 # 第三种方言（PostgreSQL）真跑一遍：迁移 + ddl-auto=validate，对真的 PG。
-# 无 KEELBASE_PG_URL 时该测试自动跳过；CI 侧对第三方言的闸是 MigrationDialectsTest（哪儿都跑）。
+# 无 KEELBASE_PG_URL 时该测试自动跳过；CI 的 postgres-dialect job 会提供它，而 MigrationDialectsTest 哪儿都跑。
 KEELBASE_PG_URL=jdbc:postgresql://localhost:5432/keelbase mvn test -Dtest=PostgresMigrationTest
 ```
 

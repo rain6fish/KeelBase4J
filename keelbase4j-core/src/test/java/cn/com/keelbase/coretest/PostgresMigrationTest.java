@@ -27,10 +27,11 @@ import org.springframework.test.context.DynamicPropertySource;
  * against the schema they produced — the posture {@code CoreAssemblyTest} takes on H2, taken on the
  * database a host actually runs. If the copy were wrong, this fails at startup rather than at review.
  *
- * <p>Guarded, because CI has no PostgreSQL: without {@code KEELBASE_PG_URL} this is skipped. The
- * CI-side guard for the third dialect stays {@code MigrationDialectsTest}, which pins the directory
- * name to what Boot resolves — that one runs everywhere, this one is what turns "the DDL is the same"
- * from an assertion into a measurement.
+ * <p>Guarded on {@code KEELBASE_PG_URL}: without it this is skipped. CI supplies it in the
+ * {@code postgres-dialect} job, and a class skipped there fails that job rather than passing it. The
+ * always-running guard for the third dialect stays {@code MigrationDialectsTest}, which pins the
+ * directory name to what Boot resolves — this one is what turns "the DDL is the same" from an
+ * assertion into a measurement.
  *
  * <p>Expects a database it can create the schema in, and does not clean up after itself: the migrations
  * are versioned, so a second run against the same database finds them already applied and still passes.
@@ -43,9 +44,9 @@ import org.springframework.test.context.DynamicPropertySource;
  * `CoreAssemblyTest` 在 H2 上取的同一种姿态，只是换到了宿主真正跑的那个库上。副本若是错的，这里**启动即失败**，
  * 而不是等评审。
  *
- * <p>带守卫，因为 CI 没有 PostgreSQL：没有 `KEELBASE_PG_URL` 就跳过。CI 侧对第三方言的闸仍是
- * `MigrationDialectsTest`（把目录名钉在 Boot 的解析结果上，哪儿都跑）；而这一条，是把「DDL 一样」从
- * **断言**变成**实测**的那条。
+ * <p>由 `KEELBASE_PG_URL` 把守：没有它就跳过。CI 的 `postgres-dialect` job 会提供它，而被跳过的类在那个 job
+ * 里判红、而不是判过。始终运行的那道第三方言闸仍是 `MigrationDialectsTest`（把目录名钉在 Boot 的解析结果
+ * 上）；而这一条，是把「DDL 一样」从**断言**变成**实测**的那条。
  *
  * <p>它假定自己能在目标库里建 schema，且**用完不清理**：迁移是版本化的，故对同一个库再跑一次只会发现
  * 它们已应用、仍旧通过。
