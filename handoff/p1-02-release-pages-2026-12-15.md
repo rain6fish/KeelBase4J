@@ -401,8 +401,9 @@ commit, `prerelease=false`). This session did not create duplicate pages. It ver
   `PATCH /releases/1455411` (HTTP 200; name, tag name and target unchanged; body now byte-identical
   to the draft; U+FFFD count 0). The tag was not touched.
 - All three pages answer 200 to a browser UA; `/releases/latest` redirects to v0.1.23.
-- Still open: whether to apply the same one-line correction to the GitHub v0.1.22 release body
-  (`gh release edit`, tag untouched).
+- The same one-line correction was applied to the GitHub v0.1.22 release body with
+  `gh release edit v0.1.22 --notes-file …` on 2026-12-15: the body now matches the draft, the title
+  is unchanged, the page answers 200, and tag `4c5e5d18…` (→ `8e6591fb…`) is untouched.
 
 ### 7. 补建与更正记录（2026-12-15，用户确认之后）
 
@@ -415,5 +416,5 @@ v0.1.23；`target_commitish` 均为 tag 的 peel 提交，`prerelease=false`）�
 - v0.1.22：正文带着从 GitHub 抄来的错误 `0.1.22-SNAPSHOT` 条目。已用 `PATCH /releases/1455411`
   更正（HTTP 200；标题、tag 名与 target 未变；正文现与草案逐字一致；U+FFFD 计数 0）。tag 未动。
 - 三版页面用浏览器 UA 访问均 200；`/releases/latest` 跳到 v0.1.23。
-- 仍待决定：是否把同一处一行更正也施加到 GitHub v0.1.22 的 Release 正文（`gh release edit`，tag
-  不动）。
+- 同一处一行更正已于 2026-12-15 用 `gh release edit v0.1.22 --notes-file …` 施加到 GitHub 的
+  Release 正文：正文现与草案一致，标题未变，页面 200，tag `4c5e5d18…`（→ `8e6591fb…`）未动。
