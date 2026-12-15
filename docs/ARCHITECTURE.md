@@ -362,7 +362,11 @@ still built for 17, so the second leg claims only that the build and the tests r
 `vector-drift` (diff the vendored vectors against the sources they are refreshed from) +
 `bilingual-comments` (javadoc blocks read English and then Chinese) + `release-rehearsal` (the publish set
 builds under the release profile, sources and javadoc included — on JDK 17 and JDK 25 as well, javadoc
-being the part most likely to disagree with a newer one). Publishing runs on a `v*` tag
+being the part most likely to disagree with a newer one) + `dependency-scan` (OSV against every
+dependency declaration **that carries a literal version** in a `pom.xml`; with `--no-resolve` the versions
+supplied by the Spring Boot parent and the Spring AI BOM cannot be merged, so those declarations are
+filtered before any query, and transitive dependencies are outside the scan by definition — a green job
+says the MCP SDK pin is clean, not that the classpath is). Publishing runs on a `v*` tag
 (`.github/workflows/release.yml`): the parent pom and `keelbase4j-protocol` are signed and uploaded to
 Maven Central, which is why a generated project can resolve its dependency without a local install.
 

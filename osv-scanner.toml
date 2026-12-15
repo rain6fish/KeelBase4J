@@ -8,6 +8,16 @@
 # repository depends on, not a hardening of the JDK it runs on, and is therefore tracked separately
 # rather than folded into a security patch.
 #
+# Coverage boundary: `--no-resolve` scans only the dependencies whose version is written literally in a
+# pom.xml. A version supplied from outside the repository — the Spring Boot parent, the Spring AI BOM —
+# cannot be merged without network access, so that declaration is extracted with an empty version and
+# filtered as local/unscannable before any OSV query; transitive dependencies are outside the scan by
+# definition. Measured on a fresh checkout, 2026-12-14: 34 packages extracted, 2 scannable (mcp-core and
+# mcp-json-jackson2, both 0.18.0) — exactly the two IDs ignored below. A green job therefore means "no
+# known vulnerability in those two", not "no known vulnerability on the classpath". Re-read this
+# paragraph when the Spring Boot parent or Spring AI BOM moves, when a dependency starts carrying a
+# literal version, when a module is added, or when the scanner image changes.
+#
 # ── 中文 ──
 #
 # 本仓的 osv-scanner 配置。
@@ -17,6 +27,13 @@
 # 这里的一条是一个带理由、带日期的决定，不是一层过滤。下面两条来自同一个依赖、也需要同一个修法 ——
 # 把 MCP SDK 抬一个大版本 —— 而那改的是本仓**依赖什么**，不是加固它**跑在哪个 JDK** 上，因此单独跟踪，
 # 不塞进一次安全补丁里。
+#
+# 覆盖边界：`--no-resolve` 只扫版本**字面写在** `pom.xml` 里的依赖。版本来自仓库之外的（Spring Boot
+# parent、Spring AI BOM）在不联网时合并不了，该声明会以空版本被提取、在任何 OSV 查询之前被当作
+# local/unscannable 过滤掉；传递依赖按定义不在扫描面内。2026-12-14 新鲜检出实测：提取 34 条，2 条可扫
+# （mcp-core 与 mcp-json-jackson2，都是 0.18.0）—— 恰好就是下面被忽略的两条。所以绿灯的含义是
+# 「这两个没有已知漏洞」，不是「classpath 上没有已知漏洞」。Spring Boot parent 或 Spring AI BOM 移动、
+# 某个依赖开始带字面版本、新增模块、或扫描器镜像变更时，重读这一段。
 
 [[IgnoredVulns]]
 id = "GHSA-hv2w-8mjj-jw22"

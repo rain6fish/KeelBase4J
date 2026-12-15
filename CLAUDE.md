@@ -70,8 +70,11 @@ CI（`.github/workflows/ci.yml`）的门禁：`conformance`（`mvn verify`，**�
 （`sync-vectors.sh --check`）+ `bilingual-comments`（`check-bilingual-comments.sh --strict`；先跑 `--self-test`，
 故解释器不对时会以自身失败、而不是以「报零」通过）+ `release-rehearsal`（发布集合在 release profile 下构建，
 含 sources 与 javadoc；同样跑 **17 与 25 两条腿** —— javadoc 的 doclint 是最可能与新 JDK 不合的一环）+
-`dependency-scan`（`osv-scanner` 扫各 `pom.xml` 声明的依赖；镜像按摘要钉死，`--no-resolve` 故只扫**直接**
-依赖，被忽略的 ID 及其理由见仓根 `osv-scanner.toml`）。
+`dependency-scan`（`osv-scanner` 扫各 `pom.xml` 里**写了字面版本**的依赖；镜像按摘要钉死。`--no-resolve`
+故版本来自仓库外 parent/BOM 的依赖（Spring Boot parent、Spring AI BOM 等）解析为空、被当作
+local/unscannable 过滤，**不查询**；传递依赖也不在覆盖内。2026-12-14 新鲜检出实测：提取 34 条，仅 2 条
+可扫（MCP SDK 两条），即忽略清单覆盖的就是全部扫描面——**绿灯不等于 classpath 无已知漏洞**。被忽略的 ID
+及其理由见仓根 `osv-scanner.toml`）。
 
 ⚠️ **打 `v*` tag 会触发发布**（`.github/workflows/release.yml`）：先复现向量、再查两仓漂移、再校验
 发布集合，然后把**四个 artifact**（父 pom · `keelbase4j-protocol` · `keelbase4j-core` ·
