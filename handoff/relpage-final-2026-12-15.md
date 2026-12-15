@@ -84,11 +84,14 @@ ids, `target_commitish`, `prerelease` and bodies; cross-host body equality; W44 
 page HTML for v0.1.23; Gitee page codes for all three and the `latest` redirect; tag SHAs on Gitee
 and GitHub plus local tag objects.
 
-Not verified: **GitHub HTML page HTTP codes** — direct `github.com:443` is unreachable from this
-host (connect timeout; `api.github.com` answers 200 and `gh` works). The sibling handoff recorded
-GitHub pages at 200 on 2026-12-15; this run confirms the release objects instead, not the rendered
-pages. Also not re-checked: Gitee blob link status (405 to scripted clients, known from the draft
-handoff) and the exact Gitee UI labels.
+Not verified in the synchronous run: **GitHub HTML page HTTP codes** — direct `github.com:443` was
+unreachable from this host then (connect timeout; `api.github.com` answers 200 and `gh` works). A
+background probe later the same day reached GitHub intermittently: `/releases/tag/v0.1.23` answered
+**200**, while v0.1.21 and v0.1.22 ended in `Connection was reset` (curl exit 56, code `000`). So the
+v0.1.23 page is confirmed as rendered; the v0.1.21 / v0.1.22 HTML pages remain unconfirmed in this
+run, though their release objects answer 200. The sibling handoff recorded all three GitHub pages at
+200 on 2026-12-15. Also not re-checked: Gitee blob link status (405 to scripted clients, known from
+the draft handoff) and the exact Gitee UI labels.
 
 ## 中文
 
@@ -143,6 +146,9 @@ handoff) and the exact Gitee UI labels.
 跨宿主正文相等；W44 守卫命中；Gitee v0.1.23 页面 HTML；Gitee 三版页面码与 `latest` 跳转；Gitee 与
 GitHub 的 tag SHA 及本地 tag 对象。
 
-未核：**GitHub 页面的 HTML HTTP 码**——本机直连 `github.com:443` 不可达（连接超时；`api.github.com`
-回 200、`gh` 可用）。同组交接件在 2026-12-15 记录过 GitHub 页面 200；本次确认的是发行版对象，不是
-渲染后的页面。另未复测：Gitee blob 链接状态（脚本客户端 405，草案交接件已记）与 Gitee 网页按钮文案。
+同步核验时未核：**GitHub 页面的 HTML HTTP 码**——当时本机直连 `github.com:443` 不可达（连接超时；
+`api.github.com` 回 200、`gh` 可用）。同日后台探测显示 GitHub 是间歇可达的：`/releases/tag/v0.1.23`
+回 **200**，v0.1.21 与 v0.1.22 以 `Connection was reset` 结束（curl 退出码 56、状态码 `000`）。故
+v0.1.23 页面已确认渲染；v0.1.21 / v0.1.22 的 HTML 页本次仍未确认，但它们的发行版对象回 200。同组
+交接件在 2026-12-15 记录过三个 GitHub 页面均 200。另未复测：Gitee blob 链接状态（脚本客户端 405，
+草案交接件已记）与 Gitee 网页按钮文案。
