@@ -10,22 +10,95 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
-## [Unreleased]
+## [0.1.24] - 2026-12-16
 
 **English**
 
+### Added
+
+- **The runtime answers its own readiness.** `GET /app/readiness` reports five dimensions — runtime,
+  db, ai, governance, demo — each with `ready`, `detail` and `nextStep`. The overall `ready` is the
+  AND of the four core dimensions; `demo` reports not-seeded because this runtime keeps no seed
+  marker. The endpoint is on the public permit list, its shape is pinned by a structural test and the
+  app-readiness schema check, and the response is cached for five seconds so anonymous callers cannot
+  probe the database at will.
+
+- **The capabilities response carries the v2 display block.** `GET /app/capabilities` now includes
+  `currencySymbol`, taken from the deployment-owned `keelbase.app.currency-symbol` property (default
+  `¥`); `AppContractTest` asserts the five frozen fields and that the symbol is non-empty.
+
+- **A two-JVM drill proves one call writes once.** Two child JVMs boot against one shared H2 TCP or
+  PostgreSQL database, spell the same logical call in opposite insertion orders, and assert exactly
+  one write claim, one side effect and one business row, with both JVMs printing the same stable key.
+  The harness derives the JDBC driver from the URL, so the drill also runs on PostgreSQL rather than
+  failing at Flyway startup.
+
 ### Changed
 
-- **The development line opens at `0.1.24-SNAPSHOT` after v0.1.23.** The post-release gate requires
-  `main` to be ahead of the latest release tag and the reactor version to be a SNAPSHOT greater than
-  the released one.
+- **CI measures PostgreSQL instead of skipping it.** The new `postgres-dialect` job starts a
+  `postgres:17` service, points `PostgresMigrationTest` at it, and reads the surefire report back so
+  a skipped class fails the job. It stays separate from `conformance`, leaving the two JDK legs on
+  H2.
+
+- **Release pages are created from the tag.** A `release-pages` job runs after Maven Central accepts
+  the artifacts and upserts the GitHub Release and the Gitee 发行版 from `docs/releases/<tag>.md`;
+  the file's body markers, block order, both CHANGELOG links and U+FFFD are checked before upload,
+  and a missing file fails the job with the manual checklist rather than blocking a tag.
+
+- **The documented boundaries say what is not covered.** Both README halves now state that a green
+  CI badge proves the build and its gates, not runtime behaviour on a real stack; the dependency
+  scan's coverage boundary (`--no-resolve` leaves 2 scannable declarations of 34 extracted on a fresh
+  checkout); and the destination-binding boundary (`confirmation_audience_mismatch_rejected`) with
+  its deployment rule — clear pending confirmations when re-pointing a tool, or keep the destination
+  identity in the tool name. The release-gate header also warns that a local `mvn install` shadows
+  Central.
+
+### Fixed
+
+- **The two-JVM drill no longer leaks a tool into component-scanned tests.** `TwoJvmIdempotencyConfig`
+  was a top-level `@Configuration` beside the application class, so every `@SpringBootTest` picked it
+  up, registered an extra R1 tool and shifted every tool and risk count by one; it is now a
+  `@TestConfiguration` that only the drill registers explicitly.
 
 **中文**
 
+### 新增
+
+- **运行时自己回答就绪状态。** `GET /app/readiness` 报告五个维度——runtime、db、ai、governance、
+  demo——各带 `ready`、`detail` 与 `nextStep`。总体 `ready` 取四个核心维度的与；`demo` 因本运行时
+  不留种子标记而如实报未播种。该端点在公开放行清单上，形状由结构测试与 app-readiness schema 校验
+  钉住，响应缓存五秒，匿名调用者不能随意触库。
+
+- **能力响应带上 v2 的 display 块。** `GET /app/capabilities` 现在包含 `currencySymbol`，取值来自
+  部署自答的 `keelbase.app.currency-symbol` 属性（默认 `¥`）；`AppContractTest` 断言五个冻结字段
+  且符号非空。
+
+- **两 JVM 演练证明同一次调用只写一次。** 两个子 JVM 引导到同一个共享 H2 TCP 或 PostgreSQL 库，
+  把同一次逻辑调用按相反的插入序拼写，断言恰好一份写声明、一条副作用与一行业务数据，且两个 JVM
+  打印同一个稳定键。harness 按 URL 推导 JDBC 驱动，故该演练在 PostgreSQL 上也能跑，而不是在 Flyway
+  启动阶段失败。
+
 ### 变更
 
-- **开发线在 v0.1.23 之后开于 `0.1.24-SNAPSHOT`。** 发布后门禁要求 `main` 领先最新发布 tag，且
-  reactor 版本是高于该发布版本的 SNAPSHOT。
+- **CI 真的测量 PostgreSQL，而不是跳过它。** 新增的 `postgres-dialect` job 起一个 `postgres:17`
+  服务、把 `PostgresMigrationTest` 指向它，并回读 surefire 报告，被跳过的类会让 job 判红。它独立于
+  `conformance`，两条 JDK 腿仍留在 H2 上。
+
+- **发布页取自 tag 文件生成。** `release-pages` job 在 Maven Central 接受构件之后运行，从
+  `docs/releases/<tag>.md` upsert GitHub Release 与 Gitee 发行版；上传前检查文件的正文标记、块顺序、
+  两行 CHANGELOG 链接与 U+FFFD，文件缺失则让 job 红着失败并给出手工清单，而不是拦住一个再也带不上
+  文件的 tag。
+
+- **写明的边界说明未覆盖什么。** README 两段都写明 CI 绿灯证明的是构建与门禁、不是运行时在真栈上
+  的行为；写明依赖扫描的覆盖边界（`--no-resolve` 在新鲜检出上提取 34 条、仅 2 条可扫）；并写明
+  目的地绑定边界（`confirmation_audience_mismatch_rejected`）及其部署规则——改指工具时清空待决确认，
+  或把目的地身份保留在工具名里。发布门禁头注还提示本地 `mvn install` 会遮蔽 Central。
+
+### 修复
+
+- **两 JVM 演练不再把工具漏进组件扫描的测试。** `TwoJvmIdempotencyConfig` 原本是与应用类同包的顶层
+  `@Configuration`，每个 `@SpringBootTest` 都会捡到它、多注册一个 R1 工具并使所有工具与风险计数
+  +1；现改为 `@TestConfiguration`，只由演练显式注册。
 
 ## [0.1.23] - 2026-12-14
 
