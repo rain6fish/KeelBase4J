@@ -50,6 +50,17 @@
 #      guard nobody opens measures nothing. The job asserts that the test ran rather than that the build
 #      was green, because a skipped class also leaves the build green.
 #
+# What green does not mean. This workflow proves the build and its gates; it does not prove runtime
+# behaviour on a real stack. No job starts the runtime application, serves HTTP from it, attaches a
+# real model or identity provider, or deploys a generated app — `postgres-dialect` owns the only
+# external service, and it applies and validates migrations rather than booting the runtime. The
+# model-bearing demos need a key and are human-run by design. A real-stack leg would need a runner
+# that outlives one job (or a compose stack per run), a seeded database, the generated app listening
+# on a port, and criteria over observed runtime facts — a write held until a human approves, one
+# confirmation executed exactly once, the audit chain verifying over rows written through HTTP, and a
+# refused path that writes no row. Until such a job exists and runs, a green badge is build-and-gate
+# green, nothing more.
+#
 # ── 中文 ──
 #
 # KeelBase4J CI —— 协议一致性。
@@ -90,6 +101,13 @@
 #      这条测试一直由 `KEELBASE_PG_URL` 把守，而没有任何东西提供过它，于是 CI 每次推送都把它记成 skipped；
 #      一道没人打开的门量不到任何东西。这个 job 断言的是**测试跑了**，而不是构建是绿的 —— 一个被跳过的类
 #      同样让构建保持绿色。
+#
+# 绿灯不意味着什么。这个工作流证明的是构建与门禁；它不证明运行时在真栈上的行为。没有作业启动运行时应用、
+# 从它对外提供 HTTP、接上真模型或真身份提供方，也没有作业部署一套生成物 —— `postgres-dialect` 持有唯一的
+# 外部服务，而它应用并校验的是迁移，不是把运行时跑起来。需要模型 key 的 demo 有意留给人跑。一条真栈腿需要
+# 一个活得比单次作业更久的 runner（或每次跑一套 compose 栈）、一个已播种的数据库、一套监听端口的生成物，
+# 以及落在观察到的运行时事实上的判据 —— 写操作在人工批准前被扣住、一个确认令牌恰好执行一次、审计链在经
+# HTTP 写入的行上通过校验、拒绝路径不写任何行。在这样的作业存在并跑起来之前，绿灯只是构建与门禁的绿。
 name: CI
 
 # Maven Central rate-limits by egress address, and runners share addresses: run 46214211660 was reddened
