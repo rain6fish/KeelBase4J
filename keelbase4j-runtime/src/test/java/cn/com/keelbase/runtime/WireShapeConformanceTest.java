@@ -83,6 +83,15 @@ class WireShapeConformanceTest {
     }
 
     @Test
+    void theReadinessReportAnswersItsOwnSchema() {
+        ResponseEntity<String> response = rest.getForEntity("/app/readiness", String.class);
+
+        assertEquals(200, response.getStatusCode().value(), "the onboarding endpoint must answer");
+        Map<String, Object> body = Vectors.map(Json.parse(response.getBody()));
+        WireSchemas.assertConformsTo(Vectors.map(body.get("data")), "app-readiness");
+    }
+
+    @Test
     void aRefusedRequestCarriesTheFrozenFailureBody() {
         // No token: the point is a refusal, and that a refusal is still contract-shaped. A bare
         // status with an empty or ad-hoc body is exactly what a frontend cannot act on.

@@ -78,6 +78,28 @@ class AppContractTest {
     }
 
     @Test
+    void readinessCarriesTheFiveDimensionsWithAPieceForEach() {
+        Map<String, Object> body = get("/app/readiness");
+        assertEquals(Set.of("ready", "checkedAt", "dimensions"), body.keySet());
+
+        Map<String, Object> dimensions = assertInstanceOf(Map.class, body.get("dimensions"));
+        assertEquals(Set.of("runtime", "db", "ai", "governance", "demo"), dimensions.keySet());
+
+        boolean coreReady = true;
+        for (String name : dimensions.keySet()) {
+            Map<String, Object> dimension = assertInstanceOf(Map.class, dimensions.get(name));
+            assertEquals(Set.of("ready", "detail", "nextStep"), dimension.keySet(), name);
+            assertInstanceOf(Boolean.class, dimension.get("ready"), name);
+            assertInstanceOf(String.class, dimension.get("detail"), name);
+            if (!"demo".equals(name)) {
+                coreReady &= Boolean.TRUE.equals(dimension.get("ready"));
+            }
+        }
+        assertEquals(coreReady, body.get("ready"),
+                "ready is the AND of the four core dimensions; demo is optional");
+    }
+
+    @Test
     void capabilitiesAiDistinguishesEnabledFromConfigured() {
         Map<String, Object> ai = assertInstanceOf(Map.class, get("/app/capabilities").get("ai"));
         assertEquals(Set.of("enabled", "providerConfigured", "provider"), ai.keySet());
