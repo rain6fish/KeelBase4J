@@ -100,6 +100,10 @@ public class ReadinessController {
     private Map<String, Object> db() {
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
+            // An anonymous probe must not park a request thread on a stalled database: the statement
+            // is bounded here, and pool acquisition stays bounded by the pool's own connection timeout.
+            // 匿名探测不得把请求线程挂在卡死的库上：这里给语句设上限，连接获取仍受连接池自身的超时约束。
+            statement.setQueryTimeout(2);
             statement.execute("SELECT 1");
             return dimension(true, "数据库连接正常", null);
         } catch (Exception unavailable) {
@@ -129,6 +133,9 @@ public class ReadinessController {
             if (rev.length() > 12) {
                 rev = rev.substring(0, 12);
             }
+            // The revision prefix is deliberate public framing, not a leak: it lets an operator line
+            // a report up with the policy snapshot without exposing the full identifier.
+            // revision 前缀是有意的公开口径，不是泄露：让运维能把报告对应到策略快照，又不暴露完整标识。
             String suffix = rev.isEmpty() ? "" : "（revision " + rev + "）";
             return dimension(true, (custom ? "已自定义" : "默认") + "治理策略" + suffix, null);
         } catch (Exception unreadable) {
