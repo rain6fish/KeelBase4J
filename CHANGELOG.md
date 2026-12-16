@@ -21,7 +21,8 @@ Each version is written in two blocks — English first, then Chinese — marked
   AND of the four core dimensions; `demo` reports not-seeded because this runtime keeps no seed
   marker. The endpoint is on the public permit list, its shape is pinned by a structural test and the
   app-readiness schema check, and the response is cached for five seconds so anonymous callers cannot
-  probe the database at will.
+  probe the database at will. A two-second statement timeout bounds the probe itself, so a stalled
+  database cannot park an anonymous request thread.
 
 - **The capabilities response carries the v2 display block.** `GET /app/capabilities` now includes
   `currencySymbol`, taken from the deployment-owned `keelbase.app.currency-symbol` property (default
@@ -67,7 +68,8 @@ Each version is written in two blocks — English first, then Chinese — marked
 - **运行时自己回答就绪状态。** `GET /app/readiness` 报告五个维度——runtime、db、ai、governance、
   demo——各带 `ready`、`detail` 与 `nextStep`。总体 `ready` 取四个核心维度的与；`demo` 因本运行时
   不留种子标记而如实报未播种。该端点在公开放行清单上，形状由结构测试与 app-readiness schema 校验
-  钉住，响应缓存五秒，匿名调用者不能随意触库。
+  钉住，响应缓存五秒，匿名调用者不能随意触库。数据库探测本身带两秒语句超时，库卡死时不会把匿名请求
+  线程挂住。
 
 - **能力响应带上 v2 的 display 块。** `GET /app/capabilities` 现在包含 `currencySymbol`，取值来自
   部署自答的 `keelbase.app.currency-symbol` 属性（默认 `¥`）；`AppContractTest` 断言五个冻结字段
