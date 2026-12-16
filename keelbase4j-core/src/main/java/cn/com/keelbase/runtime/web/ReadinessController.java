@@ -133,6 +133,9 @@ public class ReadinessController {
             if (rev.length() > 12) {
                 rev = rev.substring(0, 12);
             }
+            // The revision prefix is deliberate public framing, not a leak: it lets an operator line
+            // a report up with the policy snapshot without exposing the full identifier.
+            // revision 前缀是有意的公开口径，不是泄露：让运维能把报告对应到策略快照，又不暴露完整标识。
             String suffix = rev.isEmpty() ? "" : "（revision " + rev + "）";
             return dimension(true, (custom ? "已自定义" : "默认") + "治理策略" + suffix, null);
         } catch (Exception unreadable) {
