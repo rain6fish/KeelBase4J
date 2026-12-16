@@ -194,19 +194,27 @@ github_repo() {
   gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null
 }
 
-# 0 = present, 404 = absent, 1 = the API did not answer at all. Only a literal 404 is an absence:
+# 0 = present, 44 = absent, 1 = the API did not answer at all. Only a literal 404 is an absence:
 # `gh release view` exits non-zero for "not found" and for transport errors alike, and treating any
 # non-zero as absent turns a network blip into a duplicate-create attempt.
 #
-# 0 = 存在，404 = 查无，1 = API 根本没答上来。只有字面 404 才算查无：`gh release view` 对「查无」和
+# The sentinel is 44, not 404: a shell exit status is taken modulo 256, so `return 404` arrives in the
+# caller as 148 and a `case 404)` never matches — which is exactly how the first v0.1.24 page run
+# failed with no message. The HTTP status stays 404 in the log line; only the in-process code is 44.
+#
+# 0 = 存在，44 = 查无，1 = API 根本没答上来。只有字面 404 才算查无：`gh release view` 对「查无」和
 # 「传输错误」都非零退出，把任何非零都当查无，等于把一次网络抖动变成一次重复创建。
+#
+# 哨兵值是 44 而不是 404：shell 退出码按 256 取模，`return 404` 到调用方手里变成 148，`case 404)`
+# 永远匹配不上——v0.1.24 的发布页首次运行就是这样静默失败的。HTTP 状态在日志里仍是 404，只有进程内的
+# 代码用 44。
 gh_release_state() {
   local repo="$1" tag="$2" attempt=1
   while :; do
     if gh api --silent "repos/$repo/releases/tags/$tag" 2>"$TMP/gh.err"; then
       return 0
     fi
-    grep -q 'HTTP 404' "$TMP/gh.err" && return 404
+    grep -q 'HTTP 404' "$TMP/gh.err" && return 44
     if [ "$attempt" -ge 3 ]; then
       error "GitHub API did not answer for $tag: $(cat "$TMP/gh.err")"
       return 1
@@ -228,7 +236,7 @@ cmd_github() {
         error "GitHub release $tag exists but could not be edited"; return 1; }
       echo "GitHub release $tag: body edited"
       ;;
-    404)
+    44)
       # `--verify-tag` refuses to invent a tag. No `--target`: the release follows the pushed tag, so
       # the tagged commit is not touched.
       #
