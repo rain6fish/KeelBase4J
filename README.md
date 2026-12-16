@@ -183,6 +183,30 @@ column is where to look; the last column is the honest boundary of the claim.
 Every claim above is measured on this checkout — `mvn test` plus the no-key demos, each of which
 prints its own checks as it runs.
 
+### What a green CI badge means — and does not
+
+Green is a statement about **this checkout's build and gates**, not about the runtime's behaviour on
+a real stack. The jobs in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) build and test the
+tree on JDK 17 and 25, reproduce the frozen vectors, diff the snapshot against the versions it is
+pinned to, check the comment and commit shape, build the release set, and scan the declared
+dependencies. The one external service any job starts is a PostgreSQL 17 container, and that job
+(`postgres-dialect`) applies and validates the core's migrations in it — it does not boot the runtime
+and drive it.
+
+No job starts the runtime application, serves HTTP from it, attaches a real model or identity
+provider, or deploys a generated app. Those paths are covered, when they are covered, by the
+human-run demos in the table above — and the demos that need a model key stay out of CI on purpose.
+Two consequences worth stating plainly: a green badge never means a runtime behaviour was verified on
+a real stack, and a job only measures what its own assertions name — a test that skips itself leaves
+the build green, which is why `postgres-dialect` asserts that its test **ran**, not merely that the
+build passed.
+
+A real-stack leg is a design, not a claim, and none exists here: a long-lived runner (or a compose
+stack per run), a seeded database, the generated app started on a port, and criteria asserted over
+observed runtime facts — a write held until a human approves, one confirmation executed exactly once,
+the audit chain verifying over rows written through HTTP, and a refused path that writes no row.
+Until such a job exists and runs, this repository claims build-and-gate green, nothing more.
+
 ---
 
 ## What this is not
