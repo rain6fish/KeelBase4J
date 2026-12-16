@@ -100,6 +100,10 @@ public class ReadinessController {
     private Map<String, Object> db() {
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
+            // An anonymous probe must not park a request thread on a stalled database: the statement
+            // is bounded here, and pool acquisition stays bounded by the pool's own connection timeout.
+            // 匿名探测不得把请求线程挂在卡死的库上：这里给语句设上限，连接获取仍受连接池自身的超时约束。
+            statement.setQueryTimeout(2);
             statement.execute("SELECT 1");
             return dimension(true, "数据库连接正常", null);
         } catch (Exception unavailable) {
