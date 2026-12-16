@@ -33,6 +33,13 @@ public class ApplicationProfileProperties {
      */
     private Map<String, Boolean> features = new LinkedHashMap<>(Map.of("crm", true, "pm", true));
 
+    /**
+     * The currency symbol this deployment displays. Published through the frozen v2 {@code display}
+     * block (contract v1.2.0, additive) so the frontend stops keeping its own constant — the value
+     * stays a deployment decision, the key set does not.
+     */
+    private String currencySymbol = "¥";
+
     private Ai ai = new Ai();
 
     /**
@@ -64,6 +71,14 @@ public class ApplicationProfileProperties {
 
     public void setFeatures(Map<String, Boolean> features) {
         this.features = features;
+    }
+
+    public String getCurrencySymbol() {
+        return currencySymbol;
+    }
+
+    public void setCurrencySymbol(String currencySymbol) {
+        this.currencySymbol = (currencySymbol == null || currencySymbol.isBlank()) ? "¥" : currencySymbol;
     }
 
     public Ai getAi() {

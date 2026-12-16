@@ -54,6 +54,7 @@ public class AppInfoController {
         body.put("features", profile.getFeatures());
         body.put("ai", aiBlock());
         body.put("businessModules", moduleBlock());
+        body.put("display", displayBlock());
         return body;
     }
 
@@ -78,6 +79,16 @@ public class AppInfoController {
         block.put("providerConfigured", ai.isProviderConfigured());
         block.put("provider", ai.getProvider());
         return block;
+    }
+
+    /**
+     * The v2 {@code display} block: global display parameters the renderer needs. Today only the
+     * currency symbol, whose value is the deployment's; the key set is frozen by the contract.
+     */
+    private Map<String, Object> displayBlock() {
+        Map<String, Object> display = new LinkedHashMap<>();
+        display.put("currencySymbol", profile.getCurrencySymbol());
+        return display;
     }
 
     private List<Map<String, Object>> moduleBlock() {

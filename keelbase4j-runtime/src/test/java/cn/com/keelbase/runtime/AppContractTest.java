@@ -63,10 +63,18 @@ class AppContractTest {
     }
 
     @Test
-    void capabilitiesCarriesTheFourFrozenFields() {
+    void capabilitiesCarriesTheFiveFrozenFields() {
         Map<String, Object> body = get("/app/capabilities");
-        assertEquals(Set.of("preset", "features", "ai", "businessModules"), body.keySet(),
+        assertEquals(Set.of("preset", "features", "ai", "businessModules", "display"), body.keySet(),
                 "the contract is additionalProperties:false — no extra fields, none missing");
+    }
+
+    @Test
+    void capabilitiesDisplayCarriesANonEmptyCurrencySymbol() {
+        Map<String, Object> display = assertInstanceOf(Map.class, get("/app/capabilities").get("display"));
+        assertEquals(Set.of("currencySymbol"), display.keySet());
+        String symbol = assertInstanceOf(String.class, display.get("currencySymbol"));
+        assertTrue(!symbol.isBlank(), "currencySymbol must be non-empty (minLength 1)");
     }
 
     @Test
