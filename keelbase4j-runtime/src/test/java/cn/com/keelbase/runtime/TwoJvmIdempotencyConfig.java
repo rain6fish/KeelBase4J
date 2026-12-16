@@ -7,8 +7,8 @@ import cn.com.keelbase.runtime.identity.Principal;
 import cn.com.keelbase.runtime.tool.AiTool;
 import cn.com.keelbase.runtime.tool.ToolResult;
 import java.util.Map;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 
 /**
  * The only bean the two-JVM idempotency drill adds: an auto-approved local write tool.
@@ -24,7 +24,7 @@ import org.springframework.context.annotation.Configuration;
  * 返回 id —— 因为读数关心的是写声明与副作用，不是工具本身的行为。R1 让调用走自动放行路径，
  * 默认的 {@code writesWithinTransaction()} 让它留在本地 JPA 事务边界上。
  */
-@Configuration
+@TestConfiguration
 public class TwoJvmIdempotencyConfig {
 
     static final String TOOL = "two_jvm_write";
