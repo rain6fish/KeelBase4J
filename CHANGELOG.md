@@ -10,6 +10,36 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
+## [Unreleased]
+
+**English**
+
+### Changed
+
+- **The development line opens at `0.1.25-SNAPSHOT` after v0.1.24.** The post-release gate requires
+  `main` to be ahead of the latest release tag and the reactor version to be a SNAPSHOT greater than
+  the released one.
+
+### Fixed
+
+- **The release-page job's absent-release sentinel fits in one byte.** `gh_release_state` returned
+  404 for "no release", but a shell exit status is taken modulo 256, so the caller received 148 and
+  the `case 404)` never matched; the job failed with no message. It now returns 44 while the HTTP
+  status in the log stays 404. v0.1.24's GitHub page was created by hand for this reason.
+
+**中文**
+
+### 变更
+
+- **开发线在 v0.1.24 之后开于 `0.1.25-SNAPSHOT`。** 发布后门禁要求 `main` 领先最新发布 tag，且
+  reactor 版本是高于该发布版本的 SNAPSHOT。
+
+### 修复
+
+- **发布页 job 的「查无」哨兵值留在一个字节内。** `gh_release_state` 在「查无」时返回 404，而
+  shell 退出码按 256 取模，调用方拿到 148，`case 404)` 匹配不上，job 无输出地失败。现改为返回 44，
+  日志里的 HTTP 状态仍是 404。v0.1.24 的 GitHub 页因此是手工补建的。
+
 ## [0.1.24] - 2026-12-16
 
 **English**
