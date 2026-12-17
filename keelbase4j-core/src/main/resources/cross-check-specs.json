@@ -1,0 +1,38 @@
+{
+  "specs": [
+    {
+      "tool": "rename_demo01_contact",
+      "table": "yudao_demo01_contact",
+      "resultIdColumn": "id",
+      "argColumns": {
+        "id": "id",
+        "name": "name"
+      },
+      "valueTypes": {
+        "id": "long",
+        "name": "string"
+      },
+      "reconstructible": false,
+      "reason": "name is optional and defaults to 'renamed'; the row cannot tell an omitted argument from an explicit one"
+    },
+    {
+      "tool": "update_crm_customer",
+      "table": "crm_customer",
+      "resultIdColumn": "id",
+      "argColumns": {
+        "id": "id",
+        "name": "name",
+        "level": "level",
+        "source": "source"
+      },
+      "valueTypes": {
+        "id": "long",
+        "name": "string",
+        "level": "int",
+        "source": "int"
+      },
+      "reconstructible": false,
+      "reason": "name, level and source are optional; the row cannot distinguish an omitted argument from a value that already matched"
+    }
+  ]
+}

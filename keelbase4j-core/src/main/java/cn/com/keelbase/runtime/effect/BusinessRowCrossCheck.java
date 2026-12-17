@@ -52,15 +52,34 @@ public final class BusinessRowCrossCheck {
      */
     public record Spec(String tool, String table, String resultIdColumn,
                        Map<String, String> argColumnByArgName,
-                       Map<String, String> valueTypeByArgName) {
+                       Map<String, String> valueTypeByArgName,
+                       boolean reconstructible, String unreconstructibleReason) {
+
+        public Spec(String tool, String table, String resultIdColumn,
+                    Map<String, String> argColumnByArgName,
+                    Map<String, String> valueTypeByArgName) {
+            this(tool, table, resultIdColumn, argColumnByArgName, valueTypeByArgName, true, null);
+        }
 
         public Spec {
             Objects.requireNonNull(tool, "tool");
             Objects.requireNonNull(table, "table");
             Objects.requireNonNull(resultIdColumn, "resultIdColumn");
-            argColumnByArgName = Map.copyOf(new LinkedHashMap<>(argColumnByArgName));
-            valueTypeByArgName = Map.copyOf(new LinkedHashMap<>(valueTypeByArgName));
+            if (!identifier(tool) || !identifier(table) || !identifier(resultIdColumn)) {
+                throw new IllegalArgumentException("spec table and column names must be plain SQL identifiers");
+            }
+            argColumnByArgName = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(argColumnByArgName));
+            valueTypeByArgName = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(valueTypeByArgName));
+            for (String column : argColumnByArgName.values()) {
+                if (!identifier(column)) {
+                    throw new IllegalArgumentException("argument column must be a plain SQL identifier: " + column);
+                }
+            }
         }
+    }
+
+    private static boolean identifier(String value) {
+        return value != null && value.matches("[A-Za-z_][A-Za-z0-9_]*");
     }
 
     /**
@@ -85,7 +104,12 @@ public final class BusinessRowCrossCheck {
      * 参数，故单凭键无法还原出具体哪一列不同 —— 列出参与列就是诚实的边界。
      */
     public record Outcome(Verdict verdict, String recomputedKey, String claimKey,
-                          List<String> participatingArgs) {
+                          List<String> participatingArgs, String note) {
+
+        public Outcome(Verdict verdict, String recomputedKey, String claimKey,
+                       List<String> participatingArgs) {
+            this(verdict, recomputedKey, claimKey, participatingArgs, null);
+        }
     }
 
     private BusinessRowCrossCheck() {
@@ -96,10 +120,15 @@ public final class BusinessRowCrossCheck {
         Objects.requireNonNull(record, "record");
         List<String> args = spec == null ? List.of() : new ArrayList<>(spec.argColumnByArgName().keySet());
 
+        if (spec != null && !spec.reconstructible()) {
+            return new Outcome(Verdict.UNVERIFIABLE, null, record.claimKey(), List.of(),
+                    spec.unreconstructibleReason());
+        }
         if (spec == null || record.tool() == null || !record.tool().equals(spec.tool())
                 || spec.argColumnByArgName().isEmpty() || isBlank(record.userId())
                 || isBlank(record.claimKey())) {
-            return new Outcome(Verdict.UNVERIFIABLE, null, record.claimKey(), List.of());
+            return new Outcome(Verdict.UNVERIFIABLE, null, record.claimKey(), List.of(),
+                    "no spec, mismatched tool, missing user or missing claim key");
         }
         if (matchingRows > 1) {
             return new Outcome(Verdict.AMBIGUOUS, null, record.claimKey(), List.of());
