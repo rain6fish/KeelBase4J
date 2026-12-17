@@ -3,6 +3,7 @@ package cn.com.keelbase.runtime.web;
 
 import cn.com.keelbase.runtime.identity.CurrentPrincipal;
 import cn.com.keelbase.runtime.identity.Principal;
+import cn.com.keelbase.runtime.pipeline.ChatUsage;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +80,16 @@ public class ChatController {
         body.put("reply", turn.reply().text());
         body.put("provider", turn.reply().provider());
         body.put("model", turn.reply().model());
+        // The provider's own counters, when it reported both. Omitted rather than sent as zeros: the
+        // contract's usage object requires both fields, and an absent reading is not a zero reading.
+        //
+        // 供应商自己的计数（两个都报了才有）。省略而不是发零：契约的 usage 要求两个字段，缺读数不等于零读数。
+        ChatUsage usage = turn.reply().usage();
+        if (usage != null) {
+            body.put("usage", Map.of(
+                    "promptTokens", usage.promptTokens(),
+                    "completionTokens", usage.completionTokens()));
+        }
         // The tool this turn actually used, which the reference also reports. Omitted rather than sent
         // empty when nothing was routed — the field means "these were called".
         if (turn.plan() != null) {
