@@ -7,12 +7,15 @@ import cn.com.keelbase.runtime.engine.ExecutionOutcome;
 import cn.com.keelbase.runtime.pipeline.ChatReplier;
 import cn.com.keelbase.runtime.pipeline.ChatReply;
 import cn.com.keelbase.runtime.pipeline.ChatTurn;
+import cn.com.keelbase.runtime.pipeline.ChatUsage;
 import cn.com.keelbase.runtime.tool.AiTool;
 import cn.com.keelbase.runtime.tool.ToolRegistry;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatResponse;
 
 /**
  * The model-backed replier: Spring AI's {@link ChatClient} on one side, the runtime's second seam on
@@ -97,12 +100,47 @@ public final class SpringAiChatReplier implements ChatReplier {
 
     @Override
     public ChatReply reply(String message, List<ChatTurn> history, ExecutionOutcome outcome) {
-        String text = chatClient.prompt()
+        ChatResponse response = chatClient.prompt()
                 .system(system)
                 .user(turn(message, history, outcome))
                 .call()
-                .content();
-        return new ChatReply(text == null ? "" : text, "spring-ai", model);
+                .chatResponse();
+        return new ChatReply(textOf(response), "spring-ai", model, usageOf(response));
+    }
+
+    /**
+     * The reply text, or an empty string when the provider returned no content: a caller asked for
+     * something readable, not for a null pointer.
+     *
+     * <p>空内容按空串处理：调用方要的是可读的回复，不是一次空指针。
+     */
+    private static String textOf(ChatResponse response) {
+        if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
+            return "";
+        }
+        String text = response.getResult().getOutput().getText();
+        return text == null ? "" : text;
+    }
+
+    /**
+     * The provider's own token counters, or null when it reported none.
+     *
+     * <p>Null rather than zeros: the contract's {@code usage} object requires both counters, and a
+     * provider that omitted them has not said "zero", it has said nothing. Leaving {@code usage} out of
+     * the wire body is the only reading that keeps the two apart.
+     *
+     * <p>供应商自己的计数，未报时为 null。用 null 而不是零：契约的 {@code usage} 要求两个计数，未报的供应商
+     * 没有说「零」，它**什么都没说**。把它从线上 body 里省掉，是唯一能区分两者的读法。
+     */
+    private static ChatUsage usageOf(ChatResponse response) {
+        if (response == null || response.getMetadata() == null) {
+            return null;
+        }
+        Usage usage = response.getMetadata().getUsage();
+        if (usage == null || usage.getPromptTokens() == null || usage.getCompletionTokens() == null) {
+            return null;
+        }
+        return new ChatUsage(usage.getPromptTokens(), usage.getCompletionTokens());
     }
 
     /**
