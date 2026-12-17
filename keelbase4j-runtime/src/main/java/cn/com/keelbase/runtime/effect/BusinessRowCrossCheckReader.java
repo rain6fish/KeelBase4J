@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -52,6 +53,14 @@ public class BusinessRowCrossCheckReader {
     private final CrossCheckSpecRegistry registry;
     private final Tables tables;
 
+    /**
+     * The bean constructor. Spring cannot choose between two constructors on its own, so the
+     * DataSource one is marked explicitly; the three-argument one stays for direct construction.
+     *
+     * <p>bean 构造器。Spring 无法在两个构造器之间自行选择，故显式标注 DataSource 这一个；三参构造器
+     * 留给直接构造。
+     */
+    @Autowired
     public BusinessRowCrossCheckReader(DataSource dataSource) {
         this(dataSource, CrossCheckSpecRegistry.loadDefault(), Tables.DEFAULT);
     }
