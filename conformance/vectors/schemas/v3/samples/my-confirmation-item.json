@@ -1,0 +1,37 @@
+{
+  "token": "conf-3f2a9c1e",
+  "toolName": "create_followup_task",
+  "summary": {
+    "key": "ai.present.write.createFollowupTask",
+    "fallback": "Create follow-up task: revisit Acme in 3 days",
+    "params": {
+      "title": "Revisit Acme",
+      "days": "3"
+    }
+  },
+  "arguments": {
+    "customerId": 17,
+    "title": "回访 Acme",
+    "dueInDays": 3
+  },
+  "mode": "immediate",
+  "riskLevel": "R3",
+  "status": "pending",
+  "impact": {
+    "actions": 1,
+    "targets": [
+      {
+        "resultType": "crm_task",
+        "count": 1
+      }
+    ]
+  },
+  "revokeClass": "local_compensate",
+  "run": null,
+  "createdAt": "2026-09-18T02:15:00.000Z",
+  "decidedAt": null,
+  "expiresAt": "2026-09-19T02:15:00.000Z",
+  "executionState": null,
+  "executedAt": null,
+  "executionError": null
+}
