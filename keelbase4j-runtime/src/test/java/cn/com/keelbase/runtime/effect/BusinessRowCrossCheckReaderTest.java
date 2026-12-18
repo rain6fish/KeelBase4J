@@ -132,6 +132,17 @@ class BusinessRowCrossCheckReaderTest {
     }
 
     @Test
+    void aMissingClaimRowIsUnverifiableAndNeverFallsBackToTheEffectKey() throws Exception {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("delete from xcheck_claim");
+        }
+
+        BusinessRowCrossCheck.Outcome outcome = check(CrossCheckSpecRegistry.of(List.of(SPEC)));
+
+        assertEquals(BusinessRowCrossCheck.Verdict.UNVERIFIABLE, outcome.verdict());
+    }
+
+    @Test
     void theDefaultRegistryLoadsTheTwoVerifiedToolsAndNotThePhantomOne() {
         CrossCheckSpecRegistry registry = CrossCheckSpecRegistry.loadDefault();
 

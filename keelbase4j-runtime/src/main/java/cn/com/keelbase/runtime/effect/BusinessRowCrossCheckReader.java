@@ -125,7 +125,11 @@ public class BusinessRowCrossCheckReader {
         }
         List<Map<String, Object>> claims = query(connection,
                 "select idempotency_key from " + tables.claims() + " where idempotency_key = ?", effectKey);
-        return claims.isEmpty() ? effectKey : text(claims.get(0).get("idempotency_key"));
+        // No claim row means there is no pre-write key to compare against. Falling back to the effect's
+        // own key would compare the record side with itself and report a cross-check that never happened.
+        // 没有 claim 行就没有写前键可比。回落到副作用行自己的键，等于拿记录侧与它自己比，
+        // 会报出一次从未发生的交叉。
+        return claims.isEmpty() ? null : text(claims.get(0).get("idempotency_key"));
     }
 
     private static List<Map<String, Object>> query(Connection connection, String sql, String parameter)
