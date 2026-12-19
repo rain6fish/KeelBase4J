@@ -20,13 +20,13 @@ import java.util.Optional;
  * business row cannot tell "omitted" from "explicitly set to a value that already matched". For those
  * tools the checker still reports the single-source verdict instead of inventing a key.
  *
- * <p>只读交叉校验可用的工具配方，来自 {@code cross-check-specs.json}。未登记的工具一律报
- * {@code unverifiable(single-source)}，绝不算作已交叉。至少一个参数可选、且业务行分不清「省略」与
- * 「显式设成恰好相同的值」时，配方标 {@code reconstructible: false}；这类工具仍报单源结论，不编造键。
- *
  * <p>{@code update_crm_user} is deliberately not registered: no such tool exists in the 4J, Vue-Pro
  * or private repositories as of 2026-12-17. Registering a name that no tool answers to would turn a
  * silent typo into a false "unverifiable" reading.
+ *
+ * <p>只读交叉校验可用的工具配方，来自 {@code cross-check-specs.json}。未登记的工具一律报
+ * {@code unverifiable(single-source)}，绝不算作已交叉。至少一个参数可选、且业务行分不清「省略」与
+ * 「显式设成恰好相同的值」时，配方标 {@code reconstructible: false}；这类工具仍报单源结论，不编造键。
  *
  * <p>`update_crm_user` 有意未登记：截至 2026-12-17，4J、Vue-Pro 与私库都没有这个工具。给一个没有
  * 实现的名字登记配方，会让一次拼写错误变成一条假的「不可验证」读数。
