@@ -46,7 +46,7 @@ This copy exists so the Java project is self-contained and buildable offline.
   here. Scenario packs and the semantic-change checklist still live in the main repo.
 - The vector files intentionally contain **no timestamps** — deterministic and diff-able.
 
-**Corresponds to `keelbase-contract` `v1.28.0`** — every vendored file verified byte-identical against
+**Corresponds to `keelbase-contract` `v1.29.0`** — every vendored file verified byte-identical against
 that tag, which is the version CI checks out and compares against (`sync-vectors.sh --check` prints
 the current file count, which is why this line does not carry one).
 
@@ -68,7 +68,7 @@ schema 描述的是这个成员，并不表示本运行时实现了它。
 
 | Vendored set | Source | Why there |
 |---|---|---|
-| `protocol/` — vectors, registry, schemas | the **contract repository**, at `v1.28.0` | it is the contract; this repository consumes it, and a version — not `main` — is what a consumer can be pinned to |
+| `protocol/` — vectors, registry, schemas | the **contract repository**, at `v1.29.0` | it is the contract; this repository consumes it, and a version — not `main` — is what a consumer can be pinned to |
 | `scenarios/` — scenario packs | the **main repository** (`Server-NestJS/specs/scenarios/`) | scenario packs are not contract content, so they are still taken from where they live |
 
 Whether scenario packs belong in the contract is an open question, and this snapshot does not answer
@@ -79,7 +79,7 @@ unnoticed.
 
 `scripts/sync-vectors.sh --check` compares the snapshot against **the working trees** of the two
 sibling checkouts (`../keelbase-contract` and `../KeelBase` by default). CI compares the same
-snapshot against **the pinned tags** — the contract at `v1.28.0`, the scenario packs at `v1.5.2` —
+snapshot against **the pinned tags** — the contract at `v1.29.0`, the scenario packs at `v1.5.2` —
 by checking both out at those refs. The comparison objects therefore differ: a local green says
 "matches the trees on this machine", a CI green says "matches the pinned versions". The two verdicts
 can disagree while nothing in this repository moves (a sibling clone sitting on `main` past its pin,
@@ -95,7 +95,7 @@ gate is stricter than a bare run on the protocol half.
 **中文**
 
 `scripts/sync-vectors.sh --check` 比对的是两个兄弟检出的**工作树**（默认 `../keelbase-contract`
-与 `../KeelBase`）；CI 把同一份快照比向**钉住的 tag**——契约 `v1.28.0`、场景包 `v1.5.2`——它按这
+与 `../KeelBase`）；CI 把同一份快照比向**钉住的 tag**——契约 `v1.29.0`、场景包 `v1.5.2`——它按这
 两个 ref 分别检出。比对对象因此不同：本地绿说明「与本机上的那两棵树一致」，CI 绿才说明「与钉住的
 版本一致」。本仓什么都没动，两个判决也可能不一致（兄弟克隆停在 pin 之后的 `main` 上，或有人从工作
 树刷新过快照却没有抬 pin）。
