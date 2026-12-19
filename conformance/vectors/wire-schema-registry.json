@@ -42,6 +42,12 @@
         "schemas/v3/samples/sse-event-tool-start.json",
         "schemas/v3/samples/sse-event-tool-start-null-summary.json",
         "schemas/v3/samples/sse-event-tool-end.json"
+      ],
+      "negativeSamples": [
+        {
+          "path": "schemas/v2/samples/sse-event-tool-start.json",
+          "validUnder": "sse-event-v2.schema.json"
+        }
       ]
     },
     {
@@ -132,11 +138,12 @@
     },
     {
       "id": "evidence-package",
-      "version": "v8",
+      "version": "v9",
       "schema": "evidence-package.schema.json",
-      "title": "审计证据包 keelbase-audit-evidence/1|2|3|4|5|6|7|8（v8：/7 证据根加入签 revokeState —— 让步进离线可证 `reversed`；/8 包在释放条目上加入签 warrant/applicability/resolvedAt —— 使读数保证可离线验证；v7：/5 包与 /6 证据根加入签的读数种类段）",
+      "title": "审计证据包 keelbase-audit-evidence/1|2|3|4|5|6|7|8|9（v9：/9 包在顶层加入签 rowRoles —— 一行的四个角色作为链外列的原样拷贝；v8：/7 证据根加入签 revokeState、/8 包在释放条目上加入签 warrant/applicability/resolvedAt；v7：/5 包与 /6 证据根加入签的读数种类段）",
       "source": "src/governance-shared/services/audit-evidence.service.ts; src/governance-shared/services/coverage.service.ts; scripts/verify-evidence.mjs",
       "samples": [
+        "schemas/v9/samples/evidence-package-v9.json",
         "schemas/v8/samples/evidence-package-v7.json",
         "schemas/v8/samples/evidence-package-v8.json",
         "schemas/v7/samples/evidence-package-v5.json",
@@ -168,13 +175,19 @@
     },
     {
       "id": "my-confirmation-item",
-      "version": "v2",
-      "schema": "my-confirmation-item.schema.json",
-      "title": "本人确认记录（GA 待我确认中心：R3/R4 确认的读侧视图，含 status/decidedAt/离线窗口 expiresAt）。v2（P2 审批执行态，2026-09-23）：加 executionState / executedAt / executionError（本人批复的写同样可能「批准了但没跑成」）。",
+      "version": "v3",
+      "schema": "my-confirmation-item-v3.schema.json",
+      "title": "本人确认记录（GA 待我确认中心：R3/R4 确认的读侧视图，含 status/decidedAt/离线窗口 expiresAt）。v2（P2 审批执行态，2026-09-23）：加 executionState / executedAt / executionError。v3（CONF-5①，2026-12-16）：summary 由 string|null 改为呈现文案对象 {key, fallback, params?} 或 null——服务端一直下发对象，Java 运行时无呈现层如实发 null。",
       "source": "src/ai/confirmation/my-confirmation.service.ts list(); src/ai/approvals/ai-confirmation-request.entity.ts; specs/protocol/confirmation-lifecycle-v2-vector.json",
       "samples": [
-        "schemas/v2/samples/my-confirmation-item.json",
-        "schemas/v2/samples/my-confirmation-item-decided.json"
+        "schemas/v3/samples/my-confirmation-item.json",
+        "schemas/v3/samples/my-confirmation-item-null-summary.json"
+      ],
+      "negativeSamples": [
+        {
+          "path": "schemas/v2/samples/my-confirmation-item.json",
+          "validUnder": "my-confirmation-item.schema.json"
+        }
       ]
     },
     {
