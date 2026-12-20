@@ -293,20 +293,31 @@ cmd_gitee() {
   fi
   extract_notes "$tag" || return $?
   require_tag "$tag" || return $?
+  # Send the title through a UTF-8 file: curl on Windows encodes inline non-ASCII arguments as ANSI
+  # (GBK), which corrupts the page with U+FFFD. The body already goes through a file for the same
+  # reason.
+  #
+  # 标题经 UTF-8 文件发送：Windows 上的 curl 会把内联的非 ASCII 参数按 ANSI（GBK）编码，页面因此出现
+  # U+FFFD。正文本来就因为同样的原因走文件。
+  printf '%s' "$TITLE" > "$TMP/name.txt"
 
   resp="$(gitee_get "$tag")" || { error "Gitee API did not answer for $tag"; return 1; }
   id="$(printf '%s' "$resp" | gitee_id | tr -d '\r')" || { error "Gitee answered with something that is not JSON"; return 1; }
 
+  peeled="$(git -C "$ROOT" rev-parse "$tag^{commit}")"
   if [ -n "$id" ]; then
-    # Only `name` and `body` are sent: tag_name and target_commitish are never re-sent, so the tag and
-    # its target cannot move. PATCH is idempotent, so it is retried.
+    # Gitee requires tag_name and target_commitish on a PATCH; without them it answers HTTP 400 and an
+    # existing page can never be edited. They carry the tag's own peeled commit, so the tag cannot move.
+    # PATCH is idempotent, so it is retried.
     #
-    # 只送 `name` 与 `body`：tag_name 与 target_commitish 从不重发，tag 与其 target 动不了。PATCH 幂等，
-    # 故可重试。
+    # Gitee 的 PATCH 要求带 tag_name 与 target_commitish；缺了会返回 HTTP 400，已有页面就永远改不了。
+    # 这两个值取该 tag 自己的 peeled 提交，tag 不会移动。PATCH 幂等，故可重试。
     code="$(curl -sS --retry 5 --retry-delay 5 --retry-all-errors --max-time 30 \
               -o "$TMP/patch.json" -w '%{http_code}' -X PATCH "$GITEE_API/releases/$id" \
               --data-urlencode "access_token=$GITEE_TOKEN" \
-              --data-urlencode "name=$TITLE" \
+              --data-urlencode "tag_name=$tag" \
+              --data-urlencode "target_commitish=$peeled" \
+              --data-urlencode "name@$TMP/name.txt" \
               --data-urlencode "body@$TMP/body.md")" || true
     case "$code" in
       2*) echo "Gitee release $tag: body edited (id $id)" ;;
@@ -315,7 +326,6 @@ cmd_gitee() {
     return 0
   fi
 
-  peeled="$(git -C "$ROOT" rev-parse "$tag^{commit}")"
   # POST is not retried: a timeout leaves the outcome unknown. Re-read the tag, and only send again
   # when it is still absent — a blind retry is how a duplicate page would be created.
   #
@@ -324,7 +334,7 @@ cmd_gitee() {
             -X POST "$GITEE_API/releases" \
             --data-urlencode "access_token=$GITEE_TOKEN" \
             --data-urlencode "tag_name=$tag" \
-            --data-urlencode "name=$TITLE" \
+            --data-urlencode "name@$TMP/name.txt" \
             --data-urlencode "body@$TMP/body.md" \
             --data-urlencode "target_commitish=$peeled" \
             --data-urlencode "prerelease=false")" || true
