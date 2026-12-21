@@ -29,6 +29,7 @@ class BusinessRowCrossCheckReaderTest {
     private static final String USER = "alice";
     private static final String TOOL = "xcheck_tool";
     private static final String EXECUTION = "exec-1";
+    private static final String ESCALATION_EXECUTION = "exec-escalate";
 
     private static final BusinessRowCrossCheckReader.Tables TABLES =
             new BusinessRowCrossCheckReader.Tables("xcheck_audit", "xcheck_effect", "xcheck_claim");
@@ -67,6 +68,7 @@ class BusinessRowCrossCheckReaderTest {
             statement.execute("create table xcheck_audit (execution_id varchar(64), outcome varchar(32))");
             statement.execute("create table xcheck_claim (idempotency_key varchar(128))");
             statement.execute("create table xcheck_contact (id bigint primary key, phone varchar(64))");
+            statement.execute("create table follow_ups (id bigint primary key, customer_id bigint)");
             statement.execute("insert into xcheck_effect values ('" + EXECUTION + "', '" + TOOL + "', '"
                     + USER + "', '42', '" + key + "')");
             statement.execute("insert into xcheck_audit values ('" + EXECUTION + "', 'executed')");
@@ -85,6 +87,46 @@ class BusinessRowCrossCheckReaderTest {
 
         assertEquals(BusinessRowCrossCheck.Verdict.CROSS_CHECKED, outcome.verdict());
         assertEquals(key, outcome.recomputedKey());
+    }
+
+    /**
+     * The registered demo tool reconstructs its one required argument; a changed column breaks it.
+     *
+     * <p>已登记的演示工具能重建它那一个必填参数；改掉一列则交叉不成立。
+     */
+    @Test
+    void theRegisteredEscalationSpecCrossChecksAndAChangedColumnBreaksIt() throws Exception {
+        CrossCheckSpecRegistry registry = CrossCheckSpecRegistry.loadDefault();
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("customerId", 17L);
+        String claim = SideEffectService.idempotencyKey(USER, "escalate_customer",
+                CanonicalJson.json(args));
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("insert into xcheck_effect values ('" + ESCALATION_EXECUTION
+                    + "', 'escalate_customer', '" + USER + "', '7', '" + claim + "')");
+            statement.execute("insert into xcheck_audit values ('" + ESCALATION_EXECUTION + "', 'executed')");
+            statement.execute("insert into xcheck_claim values ('" + claim + "')");
+            statement.execute("insert into follow_ups values (7, 17)");
+        }
+
+        BusinessRowCrossCheck.Outcome outcome =
+                new BusinessRowCrossCheckReader(dataSource, registry, TABLES).check(ESCALATION_EXECUTION);
+        assertEquals(BusinessRowCrossCheck.Verdict.CROSS_CHECKED, outcome.verdict());
+        assertEquals(claim, outcome.recomputedKey());
+
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("update follow_ups set customer_id = 18 where id = 7");
+        }
+        BusinessRowCrossCheck.Outcome changed =
+                new BusinessRowCrossCheckReader(dataSource, registry, TABLES).check(ESCALATION_EXECUTION);
+        assertEquals(BusinessRowCrossCheck.Verdict.SOURCE_MISMATCH, changed.verdict());
+
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("update follow_ups set customer_id = 17 where id = 7");
+        }
+        BusinessRowCrossCheck.Outcome restored =
+                new BusinessRowCrossCheckReader(dataSource, registry, TABLES).check(ESCALATION_EXECUTION);
+        assertEquals(BusinessRowCrossCheck.Verdict.CROSS_CHECKED, restored.verdict());
     }
 
     @Test
@@ -143,12 +185,13 @@ class BusinessRowCrossCheckReaderTest {
     }
 
     @Test
-    void theDefaultRegistryLoadsTheTwoVerifiedToolsAndNotThePhantomOne() {
+    void theDefaultRegistryLoadsTheRegisteredToolsAndNotThePhantomOne() {
         CrossCheckSpecRegistry registry = CrossCheckSpecRegistry.loadDefault();
 
-        assertEquals(2, registry.size());
+        assertEquals(3, registry.size());
         assertTrue(registry.find("rename_demo01_contact").isPresent());
         assertTrue(registry.find("update_crm_customer").isPresent());
+        assertTrue(registry.find("escalate_customer").orElseThrow().reconstructible());
         assertTrue(registry.find("update_crm_user").isEmpty());
     }
 }

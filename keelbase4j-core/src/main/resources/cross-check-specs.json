@@ -33,6 +33,18 @@
       },
       "reconstructible": false,
       "reason": "name, level and source are optional; the row cannot distinguish an omitted argument from a value that already matched"
+    },
+    {
+      "tool": "escalate_customer",
+      "table": "follow_ups",
+      "resultIdColumn": "id",
+      "argColumns": {
+        "customerId": "customer_id"
+      },
+      "valueTypes": {
+        "customerId": "long"
+      },
+      "reconstructible": true
     }
   ]
 }
