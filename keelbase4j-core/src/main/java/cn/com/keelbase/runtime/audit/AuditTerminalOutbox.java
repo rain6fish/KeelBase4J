@@ -75,7 +75,7 @@ public class AuditTerminalOutbox {
      * attempt failed.
      *
      * <p><b>Contract dependency.</b> The value is part of the frozen contract's outcome vocabulary
-     * v4 ({@code ai-audit-log-outcome-v4-vector.json}), vendored at contract {@code v1.28.0}; a
+     * v4 ({@code ai-audit-log-outcome-v4-vector.json}), vendored at contract {@code v1.29.0}; a
      * consumer that validates rows against an older vector (v1–v3) will treat it as outside the
      * vocabulary.
      *
@@ -84,7 +84,7 @@ public class AuditTerminalOutbox {
      * **它不知道**。怎么处理由运维决定；同一次调用不得按「第一次失败了」的假设重试。
      *
      * <p>**契约依赖。** 这个值属于冻结契约的结局词表 v4（`ai-audit-log-outcome-v4-vector.json`），
-     * 随契约 `v1.28.0` vendored；按更旧向量（v1–v3）校验行的消费方会把它视为词表之外的值。
+     * 随契约 `v1.29.0` vendored；按更旧向量（v1–v3）校验行的消费方会把它视为词表之外的值。
      */
     public static final String OUTCOME_UNKNOWN = "unknown";
 
