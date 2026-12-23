@@ -13,6 +13,11 @@
 #   bash scripts/check-jar-contract-version.sh --expect v1.22.0 keelbase4j-core keelbase4j-protocol keelbase4j-springai
 #   bash scripts/check-jar-contract-version.sh --self-test       # the 0/1/2 branches, no Maven needed
 #
+# `--self-test` also runs the contract's `version-normalize-v1-vector.json` through
+# `normalize_version`/`is_version` when the vector is reachable: name a contract checkout with
+# `KEELBASE_CONTRACT_DIR`, or let the vendored snapshot carry it once the pin includes it. A pin that
+# predates the vector prints a skip line instead of passing it silently.
+#
 # Each argument is a jar or a module directory. A module directory resolves to its `target/`; inside,
 # the main jar is every `*.jar` except the `-sources`, `-javadoc` and `-tests` classifiers. A module
 # with no jar is an error: it means the build this step is supposed to check did not happen.
@@ -29,8 +34,9 @@
 #
 # Exit codes, the same split `scripts/check-artifact-contract.mjs` uses in the main repository:
 #   0  every jar declares the expected version
-#   1  a jar declares a different version (or `--expect` was given a value nobody could have built)
-#   2  a jar declares nothing, a module has no jar, or usage/environment is wrong
+#   1  a jar declares a different version
+#   2  a jar declares nothing or a malformed value, `--expect` is malformed, a module has no jar, or
+#      usage/environment is wrong
 #
 # ── 中文 ──
 # 把构建出的 jar 读回来，断言它们说清了自己是按哪一版契约构建的。
@@ -43,6 +49,10 @@
 #   bash scripts/check-jar-contract-version.sh keelbase4j-core   # 期望值 = 本仓 pin
 #   bash scripts/check-jar-contract-version.sh --expect v1.22.0 keelbase4j-core keelbase4j-protocol keelbase4j-springai
 #   bash scripts/check-jar-contract-version.sh --self-test       # 0/1/2 三支，不需要 Maven
+#
+# `--self-test` 在能取到契约的 `version-normalize-v1-vector.json` 时，会把每条用例都过一遍
+# `normalize_version`/`is_version`：用 `KEELBASE_CONTRACT_DIR` 指一个契约检出，或等 pin 前进后由
+# vendored 快照带上它。pin 早于这份向量时，自测打印一行 skip，而不是静默当作跑过。
 #
 # 每个参数是一个 jar 或一个模块目录。模块目录解析到它的 `target/`；其中主 jar 是所有 `*.jar` 里除
 # `-sources`、`-javadoc`、`-tests` 分类器之外的。一个模块没有 jar 是错误：它意味着这一步要检查的那次
@@ -57,8 +67,8 @@
 #
 # 退出码，与主仓 `scripts/check-artifact-contract.mjs` 同一套分工：
 #   0  每个 jar 都声明了期望版本
-#   1  某个 jar 声明了不同的版本（或 `--expect` 收到一个没人可能据以构建的值）
-#   2  某个 jar 什么也没声明、某个模块没有 jar，或用法/环境有误
+#   1  某个 jar 声明了不同的版本
+#   2  某个 jar 什么也没声明或声明了畸形值、`--expect` 畸形、某个模块没有 jar，或用法/环境有误
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -209,6 +219,45 @@ self_test() {
   bash "$ROOT/scripts/check-jar-contract-version.sh" --expect '' "$tmp/declared/out.jar" >/dev/null 2>&1; expect_rc "an empty --expect" 2 $?
 
   bash "$ROOT/scripts/check-jar-contract-version.sh" --expect 1.22.0-rc1 "$tmp/declared/out.jar" >/dev/null 2>&1; expect_rc "an expectation that is not X.Y.Z (1.22.0-rc1)" 2 $?
+
+  # The vector is the contract's, not this script's: when it is reachable, every case goes through the
+  # same two helpers the comparison uses. The vendored snapshot carries it only once the pin includes
+  # it, so before that the run says it skipped rather than pretending the cases ran.
+  #
+  # 向量属于契约、不属于本脚本：能取到时，每条用例都过比较所用的同两个 helper。vendored 快照要等 pin
+  # 带上它才有，因此在那之前，这一轮明说已跳过，而不是假装跑过。
+  local vector="" cid cin cnorm cvalid got got_valid
+  if [ -n "${KEELBASE_CONTRACT_DIR:-}" ] && [ -f "$KEELBASE_CONTRACT_DIR/version-normalize-v1-vector.json" ]; then
+    vector="$KEELBASE_CONTRACT_DIR/version-normalize-v1-vector.json"
+  elif [ -f "$ROOT/conformance/vectors/version-normalize-v1-vector.json" ]; then
+    vector="$ROOT/conformance/vectors/version-normalize-v1-vector.json"
+  fi
+  if [ -z "$vector" ]; then
+    echo "  skip version-normalize-v1 vector: not in this pin (set KEELBASE_CONTRACT_DIR to exercise it)"
+  elif ! command -v node >/dev/null 2>&1; then
+    echo "  FAIL version-normalize-v1 vector: node not found, cannot read its JSON" >&2
+    failures=$((failures + 1))
+  elif ! node -e '
+      const fs = require("node:fs");
+      const v = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      for (const c of v.cases) {
+        process.stdout.write([c.id, c.in, c.expect.normalized, c.expect.valid ? 1 : 0].join("\0") + "\0");
+      }
+    ' "$vector" > "$tmp/vector-cases"; then
+    echo "  FAIL version-normalize-v1 vector: cannot parse $vector" >&2
+    failures=$((failures + 1))
+  else
+    while IFS= read -r -d '' cid && IFS= read -r -d '' cin && IFS= read -r -d '' cnorm && IFS= read -r -d '' cvalid; do
+      got="$(normalize_version "$cin")"
+      if is_version "$got"; then got_valid=1; else got_valid=0; fi
+      if [ "$got" = "$cnorm" ] && [ "$got_valid" = "$cvalid" ]; then
+        echo "  ok   vector $cid"
+      else
+        echo "  FAIL vector $cid (normalized '$got' valid=$got_valid; wanted '$cnorm' valid=$cvalid)" >&2
+        failures=$((failures + 1))
+      fi
+    done < "$tmp/vector-cases"
+  fi
 
   mkdir -p "$tmp/empty-module/target"
   bash "$ROOT/scripts/check-jar-contract-version.sh" --expect v1.22.0 "$tmp/empty-module" >/dev/null 2>&1; expect_rc "module with no jar" 2 $?
