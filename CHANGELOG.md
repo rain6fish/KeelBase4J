@@ -14,6 +14,23 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 **English**
 
+### Added
+
+- **A read-only cross-check answers "did the write really happen?"** `BusinessRowCrossCheck` rebuilds a
+  call's arguments from its business row and recomputes the idempotency key, comparing it with the
+  pre-write claim key from a different table and a different derivation. Verdicts are explicit
+  (`cross-checked`, `source-mismatch`, `missing-in-data`, `landed-unrecorded`, `ambiguous`,
+  `unverifiable`, `unknown`), and a tool without a spec, a missing mapped column or a blank claim key
+  is `unverifiable` rather than silently cross-checked. `BusinessRowCrossCheckReader` is the
+  SELECT-only adapter, `cross-check-specs.json` registers which tools can be rebuilt; **no HTTP
+  endpoint exposes it yet**.
+- **Chat replies carry the provider's token usage.** `ChatUsage` rides on `ChatReply` when the provider
+  reported both counters; `/ai/chat` emits the contract's `usage` object in that case and `null`
+  otherwise. No table and no hash-chain change.
+- **The vendored contract snapshot moves to v1.29.0.** It carries `my-confirmation-item` v3, the v9
+  evidence-package schema and the four-role attestation; the runtime's v3 answer keeps `summary` null,
+  and `audit-chain-anchor` stays unimplemented here.
+
 ### Changed
 
 - **The development line opens at `0.1.25-SNAPSHOT` after v0.1.24.** The post-release gate requires
@@ -26,8 +43,26 @@ Each version is written in two blocks — English first, then Chinese — marked
   404 for "no release", but a shell exit status is taken modulo 256, so the caller received 148 and
   the `case 404)` never matched; the job failed with no message. It now returns 44 while the HTTP
   status in the log stays 404. v0.1.24's GitHub page was created by hand for this reason.
+- **V14's comment marker is spaced in the H2 and PostgreSQL migrations.** The MySQL copy already had
+  the space. Flyway checksums the file body, so a database that recorded V14 from an earlier build
+  needs its recorded checksum updated once before a later jar starts; the host deploy runbooks carry
+  the statement.
+- **The Gitee release page PATCH works and keeps its title in UTF-8.**
 
 **中文**
+
+### 新增
+
+- **一个只读的交叉核对回答「写真的发生了吗」。** `BusinessRowCrossCheck` 从业务行重建这次调用的参数、
+  重算幂等键，再与写前 claim 键比对——两者来自不同的表、不同的推导。结论是显式的（`cross-checked`、
+  `source-mismatch`、`missing-in-data`、`landed-unrecorded`、`ambiguous`、`unverifiable`、
+  `unknown`）；没有 spec、映射列缺失或 claim 键为空时一律判 `unverifiable`，不会被静默算作交叉。
+  `BusinessRowCrossCheckReader` 是只发 SELECT 的取数适配层，`cross-check-specs.json` 登记哪些工具可重建；
+  **目前还没有 HTTP 端点暴露它**。
+- **对话回复带出供应商的 token 用量。** 供应商两个计数都报出时，`ChatUsage` 随 `ChatReply` 返回；
+  `/ai/chat` 在这种情况下发出契约的 `usage` 对象，否则为 `null`。不加表、不改哈希链。
+- **vendor 的契约快照移到 v1.29.0。** 它带着 `my-confirmation-item` v3、v9 证据包 schema 与四角色背书；
+  运行时按其 v3 形状作答，`summary` 保持 null；`audit-chain-anchor` 在本仓仍未实现。
 
 ### 变更
 
@@ -39,6 +74,10 @@ Each version is written in two blocks — English first, then Chinese — marked
 - **发布页 job 的「查无」哨兵值留在一个字节内。** `gh_release_state` 在「查无」时返回 404，而
   shell 退出码按 256 取模，调用方拿到 148，`case 404)` 匹配不上，job 无输出地失败。现改为返回 44，
   日志里的 HTTP 状态仍是 404。v0.1.24 的 GitHub 页因此是手工补建的。
+- **H2 与 PostgreSQL 迁移里 V14 的注释标记补了空格。** MySQL 版本来就有这个空格。Flyway 按文件正文
+  算校验和，故在更早的构建下记录过 V14 的库，换更新的 jar 之前需要把记录的校验和改一次；宿主部署
+  runbook 里带着这条语句。
+- **Gitee 发布页的改页请求能正常工作，标题也保住 UTF-8。**
 
 ## [0.1.24] - 2026-12-16
 
