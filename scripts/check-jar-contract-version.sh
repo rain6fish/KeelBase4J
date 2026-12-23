@@ -21,6 +21,12 @@
 # of the contract pin the workflows build from. Leaving it out is the safe form: the expected value
 # is then the repository's pin, not a second copy typed beside it.
 #
+# The declared value and the expected value are compared only after both go through the same
+# normalization: surrounding whitespace is dropped and one leading `v`/`V` is removed. A manifest
+# that says `1.22.0` and an expectation of `v1.22.0` name the same contract; before this, they were
+# a false red. Anything that does not become `X.Y.Z` is malformed and fails closed (exit 2), never
+# silently treated as different or equal.
+#
 # Exit codes, the same split `scripts/check-artifact-contract.mjs` uses in the main repository:
 #   0  every jar declares the expected version
 #   1  a jar declares a different version (or `--expect` was given a value nobody could have built)
@@ -44,6 +50,10 @@
 #
 # `--expect` 可省，默认取 `bash scripts/check-pin-lag.sh --print-pin`——工作流据以构建的那条契约 pin
 # 的唯一读法。省掉它才是稳妥形态：期望值就是本仓的 pin，而不是在它旁边再抄一份。
+#
+# 声明的值与期望值只有在**两侧都过同一套归一**之后才比较：去掉两侧空白，并去掉一个前导 `v`/`V`。
+# 清单写 `1.22.0`、期望 `v1.22.0`，说的是同一版契约；在此之前这是一次假红。凡是归一后不成为 `X.Y.Z`
+# 的，即为畸形，fail-closed（exit 2），绝不静默当作不同或相等。
 #
 # 退出码，与主仓 `scripts/check-artifact-contract.mjs` 同一套分工：
 #   0  每个 jar 都声明了期望版本
@@ -95,6 +105,31 @@ manifest_attr() {
   '
 }
 
+# Normalize a contract version for comparison: trim surrounding whitespace, then remove one leading
+# `v` or `V`. This is the only place the two spellings of the same version are reconciled, so both
+# the declaration read from a jar and the expected value go through it before any comparison.
+#
+# 归一化用于比较的契约版本：去掉两侧空白，再去掉一个前导 `v` 或 `V`。同一版本两种写法的对账只在此处
+# 发生，因此从 jar 读到的声明和期望值在比较前都要过它。
+normalize_version() {
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  s="${s%"${s##*[![:space:]]}"}"
+  case "$s" in
+    [vV]*) s="${s#?}" ;;
+  esac
+  printf '%s\n' "$s"
+}
+
+# A normalized value is a legal contract version only when it is exactly `X.Y.Z` digits. Anything
+# else (`vv1.22.0`, `1.22`, `1.22.0-rc1`, empty) is malformed and the caller must fail closed.
+#
+# 归一后的值只有恰为 `X.Y.Z` 数字形态时才是合法契约版本。其它（`vv1.22.0`、`1.22`、`1.22.0-rc1`、空）
+# 都是畸形，调用方必须 fail-closed。
+is_version() {
+  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+}
+
 # Run one case of the self-test: given a manifest body and an expectation, assert the exit code.
 self_test() {
   local failures=0 tmp jar
@@ -137,6 +172,43 @@ self_test() {
 
   jar="$(make_jar lowercase 'manifest-version: 1.0\r\nkeelbase-contract-version: v1.22.0\r\n\r\n')"
   bash "$ROOT/scripts/check-jar-contract-version.sh" --expect v1.22.0 "$jar" >/dev/null 2>&1; expect_rc "attribute name in another case" 0 $?
+
+  # Both directions of the `v` prefix: the declaration and --expect may disagree on the prefix and
+  # still name the same contract. Before normalization these two were false reds. The fixtures above
+  # were all `v`-on-both-sides, which is exactly what hid the gap.
+  #
+  # `v` 前缀的两个方向：声明与 --expect 对前缀的写法可以不同，却仍是同一版契约。未归一前这两条是假红。
+  # 上面的夹具全是两侧都带 `v`，正是这一点盖住了缺口。
+  jar="$(make_jar bare-declared 'Manifest-Version: 1.0\r\nKeelBase-Contract-Version: 1.22.0\r\n\r\n')"
+  bash "$ROOT/scripts/check-jar-contract-version.sh" --expect v1.22.0 "$jar" >/dev/null 2>&1; expect_rc "bare declaration, v-prefixed expectation" 0 $?
+
+  jar="$(make_jar v-declared 'Manifest-Version: 1.0\r\nKeelBase-Contract-Version: v1.22.0\r\n\r\n')"
+  bash "$ROOT/scripts/check-jar-contract-version.sh" --expect 1.22.0 "$jar" >/dev/null 2>&1; expect_rc "v-prefixed declaration, bare expectation" 0 $?
+
+  jar="$(make_jar upper-v 'Manifest-Version: 1.0\r\nKeelBase-Contract-Version: V1.22.0\r\n\r\n')"
+  bash "$ROOT/scripts/check-jar-contract-version.sh" --expect v1.22.0 "$jar" >/dev/null 2>&1; expect_rc "upper-case V prefix" 0 $?
+
+  bash "$ROOT/scripts/check-jar-contract-version.sh" --expect '  v1.22.0  ' "$tmp/declared/out.jar" >/dev/null 2>&1; expect_rc "an expectation with surrounding whitespace" 0 $?
+
+  # Normalization must not turn a real difference into a match: 1.22.0 and 1.23.0 stay different.
+  #
+  # 归一不能把真差异变成相等：1.22.0 与 1.23.0 仍不同。
+  jar="$(make_jar bare-mismatch 'Manifest-Version: 1.0\r\nKeelBase-Contract-Version: 1.22.0\r\n\r\n')"
+  bash "$ROOT/scripts/check-jar-contract-version.sh" --expect 1.23.0 "$jar" >/dev/null 2>&1; expect_rc "bare declaration, different expectation" 1 $?
+
+  # Malformed values fail closed: a double prefix or a short form is never silently accepted, and an
+  # empty or malformed expectation is rejected before any jar is compared.
+  #
+  # 畸形值 fail-closed：双前缀或短形态绝不静默接受；空或畸形的期望值在任何 jar 比较之前就拒掉。
+  jar="$(make_jar malformed 'Manifest-Version: 1.0\r\nKeelBase-Contract-Version: vv1.22.0\r\n\r\n')"
+  bash "$ROOT/scripts/check-jar-contract-version.sh" --expect v1.22.0 "$jar" >/dev/null 2>&1; expect_rc "malformed declaration (vv1.22.0)" 2 $?
+
+  jar="$(make_jar not-semver 'Manifest-Version: 1.0\r\nKeelBase-Contract-Version: 1.22\r\n\r\n')"
+  bash "$ROOT/scripts/check-jar-contract-version.sh" --expect v1.22.0 "$jar" >/dev/null 2>&1; expect_rc "declaration that is not X.Y.Z (1.22)" 2 $?
+
+  bash "$ROOT/scripts/check-jar-contract-version.sh" --expect '' "$tmp/declared/out.jar" >/dev/null 2>&1; expect_rc "an empty --expect" 2 $?
+
+  bash "$ROOT/scripts/check-jar-contract-version.sh" --expect 1.22.0-rc1 "$tmp/declared/out.jar" >/dev/null 2>&1; expect_rc "an expectation that is not X.Y.Z (1.22.0-rc1)" 2 $?
 
   mkdir -p "$tmp/empty-module/target"
   bash "$ROOT/scripts/check-jar-contract-version.sh" --expect v1.22.0 "$tmp/empty-module" >/dev/null 2>&1; expect_rc "module with no jar" 2 $?
@@ -185,6 +257,11 @@ case "$EXPECT" in
     echo "pass the value itself, or leave --expect out to read this repository's pin" >&2
     exit 2 ;;
 esac
+EXPECT_NORM="$(normalize_version "$EXPECT")"
+if ! is_version "$EXPECT_NORM"; then
+  echo "the expected contract version is not X.Y.Z (optionally prefixed with v): $EXPECT" >&2
+  exit 2
+fi
 if [ "${#ARGS[@]}" -eq 0 ]; then
   echo "nothing to check: pass at least one jar or module directory" >&2
   usage >&2
@@ -220,13 +297,20 @@ done
 
 declared=0
 mismatched=0
+malformed=0
 missing=0
 for jar in "${JARS[@]}"; do
   value="$(manifest_attr "$jar" KeelBase-Contract-Version)"
   if [ -z "$value" ]; then
     echo "✗ $(basename "$jar"): no KeelBase-Contract-Version in META-INF/MANIFEST.MF (UNDECLARED)"
     missing=$((missing + 1))
-  elif [ "$value" != "$EXPECT" ]; then
+    continue
+  fi
+  value_norm="$(normalize_version "$value")"
+  if ! is_version "$value_norm"; then
+    echo "✗ $(basename "$jar"): carries '$value', which is not X.Y.Z (optionally prefixed with v)"
+    malformed=$((malformed + 1))
+  elif [ "$value_norm" != "$EXPECT_NORM" ]; then
     echo "✗ $(basename "$jar"): carries $value, expected $EXPECT"
     mismatched=$((mismatched + 1))
   else
@@ -238,6 +322,10 @@ done
 if [ "$mismatched" -gt 0 ]; then
   echo "$mismatched of ${#JARS[@]} jar(s) name a contract this build was not given" >&2
   exit 1
+fi
+if [ "$malformed" -gt 0 ]; then
+  echo "$malformed of ${#JARS[@]} jar(s) carry a value that is not a contract version" >&2
+  exit 2
 fi
 if [ "$missing" -gt 0 ]; then
   echo "$missing of ${#JARS[@]} jar(s) do not say which contract they carry" >&2
