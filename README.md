@@ -370,9 +370,28 @@ language and still be the *same* protocol, rather than a similar-looking one:
 
 ## Contract coverage
 
-The snapshot under `conformance/vectors/` corresponds to contract **v1.29.0**. One member of that
-version is **not implemented** here in its full form: `audit-chain-anchor`, the daily chain anchor.
-This runtime neither signs nor verifies an anchor, and there is no route (the contract defines the
+The snapshot under `conformance/vectors/` corresponds to contract **v1.29.0** — the tag both the CI
+and the release workflows check out, and the value every jar's manifest names. **Answering for that
+version is not the same as implementing every member of it.** Each position outside the answer is a
+declared one, not an unfinished one:
+
+- `audit-chain-anchor` — no signing, no verification, no route. What is here is the chained-tail
+  read and the signable subset described below; what is not is a signed anchor on the wire, or a
+  verification of one.
+- `evidence-package` (v9 in this contract) — no export of any shape. Under a Java host deployment
+  the package is obtained from the TypeScript governance console ("What this is not" item 8).
+- `permission-decision` — the frozen decision is computed (`PermissionAuthorizer.decide`) but has no
+  endpoint of its own; only `permission-capability-list` is on the wire.
+- `claim_settle` (a word in `audit-payload` v5) and `confirmation_audience_mismatch_rejected` (a
+  failure-semantics code) — accepted or declared, never produced; the paragraphs below state each
+  boundary's shape.
+
+The **complete** list of objects this runtime does not expose is the "Not served" table in
+[docs/wire-object-endpoints.md](docs/wire-object-endpoints.md); this section names the ones a reader
+of "answers v1.29.0" is most likely to assume are here.
+
+The first of those needs the longest statement. `audit-chain-anchor` is the daily chain anchor: this
+runtime neither signs nor verifies an anchor, and there is no route (the contract defines the
 record and its semantics, not an endpoint). Since 2026-11-20 it does supply the two halves that need
 neither a signing key nor SM2: `ChainAnchorService` reads the AI chain's chained tail (`rows` /
 `lastId` / `lastHash`), compares it against a tail read elsewhere (`ok` / `grew` / `tail-missing` /
@@ -415,13 +434,28 @@ or keep the destination identity in the tool name.
 
 ## 契约覆盖
 
-`conformance/vectors/` 下的快照对应契约 **v1.29.0**。该版本有一个成员在这里**尚未实现完整形态**：
-`audit-chain-anchor`，即每日链锚。本运行时既不签名也不验签，也没有路由（契约定义的是记录与语义，不是
-端点）。自 2026-11-20 起，它提供不需要签名密钥、也不需要 SM2 的那两半：`ChainAnchorService` 读 AI 审计链
-的已入链链尾（`rows` / `lastId` / `lastHash`），把它与一份从别处读来的链尾对照（`ok` / `grew` /
-`tail-missing` / `last-row-changed` / `tail-replaced`），`-Dkeelbase.anchor.command=payload` 打印记录的
-**可签名子集** —— 五个键，`publishedAt` 与 `sm2` 仍要在发布时按 schema 补上 —— 供部署方签名并发布。
-未签名载荷不是 wire 对象，也不是证据。
+`conformance/vectors/` 下的快照对应契约 **v1.29.0** —— CI 与发布两条工作流都检出的那个 tag，也是每个 jar
+清单在构建时写下的值。**应答这个版本，不等于把它的每个成员都实现了。** 落在应答之外的每一项都是**声明**，
+不是没做完：
+
+- `audit-chain-anchor` —— 不签名、不验签、没有路由。这里**有**的是下面那段说的链尾读取与可签名子集；
+  **没有**的是放到 wire 上的已签名锚，或对它的验签。
+- `evidence-package`（本版契约的 v9）—— 任何形态的导出都没有。Java 宿主部署下的证据包从 TypeScript
+  治理控制台取得（见「What this is not」第 8 条）。
+- `permission-decision` —— 冻结的决定是算出来的（`PermissionAuthorizer.decide`），但没有自己的端点；
+  wire 上只有 `permission-capability-list`。
+- `claim_settle`（`audit-payload` v5 里的一个词）与 `confirmation_audience_mismatch_rejected`
+  （一个失败语义码）—— 前者被接纳、后者被声明，都不产出；两段边界各自的形状，下面写了。
+
+本运行时**不**暴露的对象，**完整**清单在 [docs/wire-object-endpoints.md](docs/wire-object-endpoints.md)
+的「Not served」表；本节只点出读「应答 v1.29.0」的人最容易默认为「这里有」的那几项。
+
+第一项要写的最多。`audit-chain-anchor` 即每日链锚：本运行时既不签名也不验签，也没有路由（契约定义的是
+记录与语义，不是端点）。自 2026-11-20 起，它提供不需要签名密钥、也不需要 SM2 的那两半：
+`ChainAnchorService` 读 AI 审计链的已入链链尾（`rows` / `lastId` / `lastHash`），把它与一份从别处读来的
+链尾对照（`ok` / `grew` / `tail-missing` / `last-row-changed` / `tail-replaced`），
+`-Dkeelbase.anchor.command=payload` 打印记录的**可签名子集** —— 五个键，`publishedAt` 与 `sm2` 仍要在
+发布时按 schema 补上 —— 供部署方签名并发布。未签名载荷不是 wire 对象，也不是证据。
 
 这个缺口由两个事实决定其形状。其一，本仓的操作审计日志**不是哈希链**：`operation_audit_logs` 没有
 `hash`/`prevHash` 列，行是直接写入的，故对那条链做锚没有可锚之物；只有 AI 审计链是真哈希链。其二，
