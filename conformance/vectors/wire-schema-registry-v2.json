@@ -2,7 +2,7 @@
   "registryVersion": "v2",
   "title": "KeelBase wire 对象 Schema v1 Registry（CE-1 wire Schema 版本化）",
   "license": "Apache-2.0",
-  "note": "Same index as v1, with `objects[].schema` written one way: the bare file name, resolved as `schemas/<version>/<schema>` with `version` beside it. The `vN/` segment no longer appears inside the file name, and the two entries v1 pointed at a non-existent `-vN` file now name the files that exist (ADR-0007 §3 Q10). v1 is unchanged — see MIGRATION-registry-v2.md.",
+  "note": "Same index as v1, with `objects[].schema` written one way: the bare file name, resolved as `schemas/<version>/<schema>` with `version` beside it. v1 held the schema's `$id` there, and three `$id`s are not their file name (`sse-event`, `confirmation-request`, `my-confirmation-item`); v2 writes the path instead (ADR-0007 §3 Q10). v1 is unchanged — see MIGRATION-registry-v2.md.",
   "schemasDir": "schemas/",
   "supportSchemas": [
     "risk-level-ref.schema.json",

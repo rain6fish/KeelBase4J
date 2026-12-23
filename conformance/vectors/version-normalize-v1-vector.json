@@ -1,0 +1,91 @@
+{
+  "vectorVersion": "v1",
+  "protocol": "ai-governance-protocol — contract version string normalization (display vs machine value) / 契约版本串归一（展示串 vs 机器比较值）",
+  "license": "Apache-2.0",
+  "note": "One normalization, three consumers. trim surrounding whitespace, then drop exactly one leading `v` or `V`; the result is a legal contract version only when it is exactly `X.Y.Z` digits. Every malformed input still has a pinned normalized value, and `valid: false` says it must fail closed — never be silently compared.\n\n一套归一，三个消费方。去两侧空白，再去掉恰好一个前导 `v` 或 `V`；归一结果只有恰为 `X.Y.Z` 数字时才是合法契约版本。每个畸形输入都钉住归一后的值，并用 `valid: false` 明确它必须 fail-closed —— 绝不被静默拿去比较。",
+  "normalize": "trim, then remove one leading [vV]",
+  "legal": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+  "cases": [
+    {
+      "id": "v-prefixed",
+      "name": "tag / manifest form `v1.29.0` → bare, legal / 带 v 前缀的 tag/清单形态 → 裸值，合法",
+      "in": "v1.29.0",
+      "expect": {
+        "normalized": "1.29.0",
+        "valid": true
+      }
+    },
+    {
+      "id": "bare",
+      "name": "already bare `1.29.0` → unchanged, legal / 已是裸值 → 原样，合法",
+      "in": "1.29.0",
+      "expect": {
+        "normalized": "1.29.0",
+        "valid": true
+      }
+    },
+    {
+      "id": "upper-v",
+      "name": "upper-case `V1.29.0` → bare, legal / 大写 V 前缀 → 裸值，合法",
+      "in": "V1.29.0",
+      "expect": {
+        "normalized": "1.29.0",
+        "valid": true
+      }
+    },
+    {
+      "id": "surrounding-whitespace",
+      "name": "` 1.29.0 ` → trimmed, legal / 两侧空白 → 去空白，合法",
+      "in": " 1.29.0 ",
+      "expect": {
+        "normalized": "1.29.0",
+        "valid": true
+      }
+    },
+    {
+      "id": "double-prefix",
+      "name": "`vv1.29.0` → `v1.29.0`, still malformed / 双前缀 → 归一后仍畸形，判非法",
+      "in": "vv1.29.0",
+      "expect": {
+        "normalized": "v1.29.0",
+        "valid": false
+      }
+    },
+    {
+      "id": "two-part",
+      "name": "`1.29` → unchanged, malformed (no zero-padding) / 两段式 → 不补零，判非法",
+      "in": "1.29",
+      "expect": {
+        "normalized": "1.29",
+        "valid": false
+      }
+    },
+    {
+      "id": "empty",
+      "name": "empty string → empty, malformed / 空串 → 空，判非法",
+      "in": "",
+      "expect": {
+        "normalized": "",
+        "valid": false
+      }
+    },
+    {
+      "id": "prerelease-token",
+      "name": "`rc1` → unchanged, malformed / 预发布词 → 原样，判非法",
+      "in": "rc1",
+      "expect": {
+        "normalized": "rc1",
+        "valid": false
+      }
+    },
+    {
+      "id": "prerelease-suffix",
+      "name": "`1.29.0-rc1` → unchanged, malformed (no prerelease channel) / 预发布后缀 → 原样，判非法",
+      "in": "1.29.0-rc1",
+      "expect": {
+        "normalized": "1.29.0-rc1",
+        "valid": false
+      }
+    }
+  ]
+}
