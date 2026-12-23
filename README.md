@@ -359,9 +359,12 @@ language and still be the *same* protocol, rather than a similar-looking one:
   assertion — canonical JSON (byte-faithful `JSON.stringify` sorted-key semantics, including
   UTF-16 key order and JavaScript number formatting), the audit hash chain, the delegation token,
   risk levels, governance binding, the confirmation lifecycle, and failure semantics.
-- **The wire contracts are reproduced, not reinvented.** `permission-decision`,
-  `permission-capability-list`, `org-membership-scope` and `authorization` are carried in
-  `cn.com.keelbase.protocol` and served in the frozen shape.
+- **The wire contracts are reproduced, not reinvented.** `permission-capability-list` is served in
+  the frozen shape (`GET /api/v1/auth/me/permissions`); `permission-decision`,
+  `org-membership-scope` and `authorization` are carried in `cn.com.keelbase.protocol` — the first
+  is computed and has no endpoint of its own, and the other two travel in the runtime's stored
+  identity and audit payloads rather than as endpoints. See [Contract
+  coverage](#contract-coverage) and [docs/wire-object-endpoints.md](docs/wire-object-endpoints.md).
 - **The vectors are a read-only snapshot.** CI's `vector-drift` job diffs them against the copy they
   are refreshed from on every push, so the snapshot cannot silently drift. They are never hand-edited
   here; the contract repository is authoritative for what they contain.
