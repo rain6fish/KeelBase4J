@@ -138,11 +138,12 @@
     },
     {
       "id": "evidence-package",
-      "version": "v9",
+      "version": "v10",
       "schema": "evidence-package.schema.json",
-      "title": "审计证据包 keelbase-audit-evidence/1|2|3|4|5|6|7|8|9（v9：/9 包在顶层加入签 rowRoles —— 一行的四个角色作为链外列的原样拷贝；v8：/7 证据根加入签 revokeState、/8 包在释放条目上加入签 warrant/applicability/resolvedAt；v7：/5 包与 /6 证据根加入签的读数种类段）",
+      "title": "审计证据包 keelbase-audit-evidence/1|2|3|4|5|6|7|8|9|10（v10：/10 包在顶层加入签 coverage —— 这份周期包自己的「看不了什么」声明，与 /4 证据根同一覆盖定义；v9：/9 包在顶层加入签 rowRoles —— 一行的四个角色作为链外列的原样拷贝；v8：/7 证据根加入签 revokeState、/8 包在释放条目上加入签 warrant/applicability/resolvedAt；v7：/5 包与 /6 证据根加入签的读数种类段）",
       "source": "src/governance-shared/services/audit-evidence.service.ts; src/governance-shared/services/coverage.service.ts; scripts/verify-evidence.mjs",
       "samples": [
+        "schemas/v10/samples/evidence-package-v10.json",
         "schemas/v9/samples/evidence-package-v9.json",
         "schemas/v8/samples/evidence-package-v7.json",
         "schemas/v8/samples/evidence-package-v8.json",

@@ -302,6 +302,141 @@
         ]
       },
       "sha256": "dce7c3abfbdcb324601ed15a61ba4b34cde88c2fa8a059aaaf6c79e9378f02af"
+    },
+    {
+      "id": "package-10-coverage-appended",
+      "kind": "package",
+      "format": "keelbase-audit-evidence/10",
+      "input": {
+        "format": "keelbase-audit-evidence/10",
+        "exportedAt": "2026-12-10T00:00:00.000Z",
+        "report": {
+          "summary": {
+            "executed": 1
+          },
+          "hashChain": {
+            "valid": true
+          },
+          "effectDiffs": [
+            {
+              "id": 7
+            }
+          ]
+        },
+        "compliance": [
+          {
+            "id": 7
+          }
+        ],
+        "chain": [
+          {
+            "seq": 1,
+            "id": 7,
+            "prevHash": null,
+            "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "payload": {
+              "action": "tool_call"
+            }
+          }
+        ],
+        "releaseReadings": [
+          {
+            "effectId": 7
+          }
+        ],
+        "rowRoles": [
+          {
+            "auditRowId": 7,
+            "triggerUserId": "42",
+            "approverUserId": null,
+            "executorKind": "agent"
+          }
+        ],
+        "coverage": {
+          "registryRevision": "a1b2c3d4e5f6",
+          "scope": {
+            "kind": "period",
+            "since": "2026-12-01T00:00:00.000Z",
+            "to": "2026-12-10T00:00:00.000Z",
+            "subjectRef": null
+          },
+          "sources": [
+            {
+              "id": "ai_audit_chain",
+              "state": "complete",
+              "rows": 1
+            }
+          ],
+          "verdict": "partial",
+          "gaps": [
+            {
+              "id": "action-never-recorded",
+              "severity": "high",
+              "affects": "this_package",
+              "statement": "An action that never reached a write point leaves no row here."
+            }
+          ]
+        }
+      },
+      "keyOrders": {
+        "report.summary": [
+          "executed"
+        ],
+        "report.hashChain": [
+          "valid"
+        ],
+        "report.effectDiffs[0]": [
+          "id"
+        ],
+        "compliance[0]": [
+          "id"
+        ],
+        "chain[0]": [
+          "seq",
+          "id",
+          "prevHash",
+          "hash",
+          "payload"
+        ],
+        "chain[0].payload": [
+          "action"
+        ],
+        "releaseReadings[0]": [
+          "effectId"
+        ],
+        "rowRoles[0]": [
+          "auditRowId",
+          "triggerUserId",
+          "approverUserId",
+          "executorKind"
+        ],
+        "coverage": [
+          "registryRevision",
+          "scope",
+          "sources",
+          "verdict",
+          "gaps"
+        ],
+        "coverage.scope": [
+          "kind",
+          "since",
+          "to",
+          "subjectRef"
+        ],
+        "coverage.sources[0]": [
+          "id",
+          "state",
+          "rows"
+        ],
+        "coverage.gaps[0]": [
+          "id",
+          "severity",
+          "affects",
+          "statement"
+        ]
+      },
+      "canonicalBytes": "{\"summary\":{\"executed\":1},\"hashChain\":{\"valid\":true},\"effectDiffs\":[{\"id\":7}],\"compliance\":[{\"id\":7}],\"chain\":[{\"seq\":1,\"id\":7,\"prevHash\":null,\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"payload\":{\"action\":\"tool_call\"}}],\"releaseReadings\":[{\"effectId\":7}],\"rowRoles\":[{\"auditRowId\":7,\"triggerUserId\":\"42\",\"approverUserId\":null,\"executorKind\":\"agent\"}],\"coverage\":{\"registryRevision\":\"a1b2c3d4e5f6\",\"scope\":{\"kind\":\"period\",\"since\":\"2026-12-01T00:00:00.000Z\",\"to\":\"2026-12-10T00:00:00.000Z\",\"subjectRef\":null},\"sources\":[{\"id\":\"ai_audit_chain\",\"state\":\"complete\",\"rows\":1}],\"verdict\":\"partial\",\"gaps\":[{\"id\":\"action-never-recorded\",\"severity\":\"high\",\"affects\":\"this_package\",\"statement\":\"An action that never reached a write point leaves no row here.\"}]},\"exportedAt\":\"2026-12-10T00:00:00.000Z\"}",
+      "hmac": "9d1e8882b3946bbfdc512317011556e00468a9eb7f57b82d656a1beac08667b4"
     }
   ]
 }
