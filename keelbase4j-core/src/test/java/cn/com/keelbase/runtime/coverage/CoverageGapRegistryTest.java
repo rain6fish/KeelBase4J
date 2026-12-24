@@ -111,7 +111,11 @@ class CoverageGapRegistryTest {
     void theMirrorCarriesTheToolOutputGapAsAlwaysApplicable() {
         CoverageGaps registry = new CoverageGaps();
 
-        assertEquals(16, registry.size(),
+        // R-22 added `action-never-recorded`, so the pinned count moves from 16 to 17. It moves only
+        // together with the mirror: this assertion is what notices a snapshot that lost a gap.
+        // R-22 新增 `action-never-recorded`，钉死的条数从 16 变 17。它只随镜像一起动 —— 这条断言正是
+        // 用来发现「快照少了一条」的。
+        assertEquals(17, registry.size(),
                 "the mirror must carry every gap the TypeScript source mints: " + registry.size());
 
         CoverageGap gap = registry.applicable(facts("none", false, false)).stream()
@@ -135,9 +139,36 @@ class CoverageGapRegistryTest {
         CoverageGaps registry = new CoverageGaps();
         Map<String, Object> clean = facts("none", false, false);
         clean.put("packageHasExternalAnchor", true);
+        // R-22: this case isolates the always-applicable tool-output gap, so the clean world is one
+        // that already has an independent census — otherwise `action-never-recorded` (unknown) would
+        // take over the verdict. The tail anchor plays no part here; this line closes the census gap,
+        // and only for the purpose of this fixture.
+        // R-22：本用例只谈恒适用的出参缺口，故干净世界取「已有独立动作清单」—— 否则
+        // `action-never-recorded`（unknown）会把结论接管过去。这里与尾部锚无关；这一行关掉的是
+        // 清单那条缺口，且仅为本夹具的口径。
+        clean.put("packageHasIndependentActionCensus", true);
 
         assertEquals("partial", CoverageGaps.deriveVerdict(registry.applicable(clean)),
                 "with the tail gap closed, the always-applicable tool-output gap still stops `complete`");
+    }
+
+    @Test
+    void anActionThatWasNeverWrittenHasItsOwnGap() {
+        CoverageGaps registry = new CoverageGaps();
+        Map<String, Object> without = facts("none", false, false);
+        without.put("packageHasIndependentActionCensus", false);
+
+        assertTrue(registry.applicable(without).stream()
+                        .anyMatch(g -> g.id().equals("action-never-recorded")),
+                "without a census of what happened, the never-written gap applies");
+        assertEquals("unknown", CoverageGaps.deriveVerdict(registry.applicable(without)),
+                "what is missing cannot even be named, so the verdict is `unknown`");
+
+        Map<String, Object> withCensus = facts("none", false, false);
+        withCensus.put("packageHasIndependentActionCensus", true);
+        assertFalse(registry.applicable(withCensus).stream()
+                        .anyMatch(g -> g.id().equals("action-never-recorded")),
+                "a census closes it — and it is not the anchor");
     }
 
     private static Map<String, Object> facts(String host, boolean ownsWrite, boolean ownAiPath) {
@@ -154,6 +185,9 @@ class CoverageGapRegistryTest {
         facts.put("packageHasOpenDispute", false);
         facts.put("packageHasStalledRevoke", false);
         facts.put("packageHasChatRow", false);
+        // R-22: the fixture carries no independent census, matching this runtime's honest answer.
+        // R-22：夹具不带独立动作清单，与本运行时的如实回答一致。
+        facts.put("packageHasIndependentActionCensus", false);
         return facts;
     }
 }

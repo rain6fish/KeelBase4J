@@ -58,6 +58,11 @@ public class CoverageGaps {
             "packageHasOpenDispute",
             "packageHasStalledRevoke",
             "packageHasChatRow",
+            // R-22: read by `action-never-recorded`. The value is set by CoverageService; this runtime
+            // ingests no independent census of actions, so it is always `false` here.
+            // R-22：由 `action-never-recorded` 读取。取值由 CoverageService 设置；本运行时不摄取任何
+            // 独立于治理写入的动作清单，故这里恒为 `false`。
+            "packageHasIndependentActionCensus",
             "externalWriteTargetWithoutStatusQuery",
             // AW-12: the facts the record-review gaps read. This runtime writes no review receipts,
             // so it never configures a reviewer and every row it writes stays unreviewed — the

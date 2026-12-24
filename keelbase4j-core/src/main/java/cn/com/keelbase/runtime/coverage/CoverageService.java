@@ -121,6 +121,11 @@ public class CoverageService {
         facts.put("packageHasOpenDispute", false);
         facts.put("packageHasStalledRevoke", stalledRevoke > 0);
         facts.put("packageHasChatRow", chatRows > 0);
+        // R-22: no ingested source enumerates actions independently of the governance writes, so an
+        // action that never reached a write point is invisible here — the honest `false`.
+        // R-22：没有任何已摄取的源能独立于治理写入地枚举动作，故从未走到写入点的动作在这里看不见 ——
+        // 诚实的 `false`。
+        facts.put("packageHasIndependentActionCensus", false);
         // AW-12: this runtime has no review configuration and writes no review receipts, so every row
         // it wrote is unreviewed, and it declares no record class exempt from review. All values are
         // the honest ones for this runtime, not a placeholder.

@@ -226,6 +226,20 @@
       "appliesWhen": [],
       "statement": "Tool outputs are not part of the hash-chained audit record: a row records the tool and its arguments, not what the tool returned; where retention is enabled, the body is kept off-chain by audit row id after masking and sanitization, and by default only calls whose result was truncated for the model are retained. Bodies expire after 30 days with a 256 KB per-body cap, after which only a tombstone of hashes, sizes and state remains, so this package cannot be read as having retained what the tool returned.",
       "origin": "F-45 / C1（2026-12-12 裁 B，台账 L1249-1250）"
+    },
+    {
+      "id": "action-never-recorded",
+      "severity": "high",
+      "affects": "this_package",
+      "verdictImpact": "unknown",
+      "appliesWhen": [
+        {
+          "fact": "packageHasIndependentActionCensus",
+          "equals": false
+        }
+      ],
+      "statement": "A row exists here only because the governance engine wrote it while processing an action; an action that occurred but never reached a governed write point leaves nothing behind. This package carries no independent census of what happened, so what is missing from it cannot even be named, and an absence here is not evidence that nothing occurred.",
+      "origin": "R-22（2026-12 dev.to 读者反馈，评论 413lf / 文章 4ekk）"
     }
   ]
 }
