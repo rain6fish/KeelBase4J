@@ -48,7 +48,7 @@ Each version is written in two blocks — English first, then Chinese — marked
 - **Chat replies carry the provider's token usage.** `ChatUsage` rides on `ChatReply` when the provider
   reported both counters; `/ai/chat` emits the contract's `usage` object in that case and `null`
   otherwise. No table and no hash-chain change.
-- **The vendored contract snapshot moves to v1.29.0.** It carries `my-confirmation-item` v3, the v9
+- **The vendored contract snapshot moves to v1.30.0.** It carries `my-confirmation-item` v3, the v9
   evidence-package schema and the four-role attestation; the runtime's v3 answer keeps `summary` null,
   and `audit-chain-anchor` stays unimplemented here.
 
@@ -82,7 +82,7 @@ Each version is written in two blocks — English first, then Chinese — marked
   **目前还没有 HTTP 端点暴露它**。
 - **对话回复带出供应商的 token 用量。** 供应商两个计数都报出时，`ChatUsage` 随 `ChatReply` 返回；
   `/ai/chat` 在这种情况下发出契约的 `usage` 对象，否则为 `null`。不加表、不改哈希链。
-- **vendor 的契约快照移到 v1.29.0。** 它带着 `my-confirmation-item` v3、v9 证据包 schema 与四角色背书；
+- **vendor 的契约快照移到 v1.30.0。** 它带着 `my-confirmation-item` v3、v9 证据包 schema 与四角色背书；
   运行时按其 v3 形状作答，`summary` 保持 null；`audit-chain-anchor` 在本仓仍未实现。
 
 ### 变更
