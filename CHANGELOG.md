@@ -10,6 +10,27 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
+## [Unreleased]
+
+**English**
+
+### Changed
+
+- **The development line opens at `0.1.26-SNAPSHOT` after v0.1.25.** The tag was cut on 2026-12-23 but
+  the reactor kept reading `0.1.25`, so `main` sat on the released number: the post-release gate went
+  red ("reactor version 0.1.25 is not greater than the released 0.1.25") and the drift gate reported
+  every module's `0.1.25` coordinate as built from a tree the tag does not describe. The reactor and
+  all seven module poms now read `0.1.26-SNAPSHOT`.
+
+**中文**
+
+### 变更
+
+- **开发线在 v0.1.25 之后开于 `0.1.26-SNAPSHOT`。** tag 在 2026-12-23 就打下了，但 reactor 仍写着
+  `0.1.25`，`main` 停在已发布号上：发布后门禁判红（「reactor 版本 0.1.25 不高于已发布的 0.1.25」），
+  漂移门禁把各模块 `0.1.25` 坐标报成「从 tag 描述不了的那棵树构建」。现 reactor 与全部七个模块 pom
+  都是 `0.1.26-SNAPSHOT`。
+
 ## [0.1.25] - 2026-12-23
 
 **English**
