@@ -184,6 +184,30 @@ class BusinessRowCrossCheckReaderTest {
         assertEquals(BusinessRowCrossCheck.Verdict.UNVERIFIABLE, outcome.verdict());
     }
 
+    /**
+     * One execution leaves several audit rows, and the terminal one is not always among the first the
+     * database hands back. A two-row read used to decide "executed" from whatever arrived first, so an
+     * approved write (approval row, attempt row, terminal row) could read as mismatch while both keys
+     * agreed.
+     *
+     * <p>一次执行留下数条审计行，而终局那行不总是数据库先交回的那几条之一。过去用「先读两行再判」，
+     * 于是一笔已批准的写（批准行、尝试行、终局行）会在两个键相同时被读成不一致。
+     */
+    @Test
+    void theTerminalRowIsFoundEvenWhenOtherRowsForTheExecutionComeFirst() throws Exception {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("delete from xcheck_audit");
+            statement.execute("insert into xcheck_audit values ('" + EXECUTION + "', 'approved')");
+            statement.execute("insert into xcheck_audit values ('" + EXECUTION + "', 'attempted')");
+            statement.execute("insert into xcheck_audit values ('" + EXECUTION + "', 'executed')");
+        }
+
+        BusinessRowCrossCheck.Outcome outcome = check(CrossCheckSpecRegistry.of(List.of(SPEC)));
+
+        assertEquals(BusinessRowCrossCheck.Verdict.CROSS_CHECKED, outcome.verdict(),
+                "the terminal row decides `executed`, wherever it sits among the execution's rows: " + outcome);
+    }
+
     @Test
     void theDefaultRegistryLoadsTheRegisteredToolsAndNotThePhantomOne() {
         CrossCheckSpecRegistry registry = CrossCheckSpecRegistry.loadDefault();

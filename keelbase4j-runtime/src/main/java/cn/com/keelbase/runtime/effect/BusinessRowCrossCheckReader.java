@@ -94,9 +94,14 @@ public class BusinessRowCrossCheckReader {
             String resultId = text(effect.get("result_id"));
             String effectKey = text(effect.get("idempotency_key"));
 
-            boolean executed = query(connection,
-                    "select outcome from " + tables.audit() + " where execution_id = ?", executionId)
-                    .stream().map(row -> text(row.get("outcome"))).anyMatch("executed"::equals);
+            // The predicate belongs in the SQL: one execution leaves several audit rows (an R4 leaves
+            // approval, attempt and terminal), and the two-row read cap would hide the terminal one —
+            // a false "not executed" while both keys agree.
+            // 谓词属于 SQL：一次执行留下数行审计（R4 有批准、尝试、终局），两行读上限会把终局行藏掉 ——
+            // 那会是一个假的「未执行」，在两个键其实相同时被读成不一致。
+            boolean executed = !query(connection,
+                    "select outcome from " + tables.audit()
+                            + " where execution_id = ? and outcome = 'executed'", executionId).isEmpty();
             String claimKey = claimKey(connection, effectKey);
 
             Optional<BusinessRowCrossCheck.Spec> spec = registry.find(tool);
