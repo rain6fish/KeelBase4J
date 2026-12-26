@@ -9,9 +9,12 @@ import java.io.UncheckedIOException;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -66,6 +69,8 @@ public final class WireSchemas {
      *
      * <p>在**类初始化**时构建一次，故「读不了那棵树」这件事在这里**一样响亮**，与它此前每次查一样。
      */
+    private static final Pattern VERSION_IN_PATH = Pattern.compile("(?:^|/)v(\\d+)/");
+
     private static final Map<String, Map<String, Object>> BY_ID = indexById();
 
     private WireSchemas() {
@@ -125,15 +130,18 @@ public final class WireSchemas {
      * <p>The registry's {@code negativeSamples[].validUnder} names a schema this way rather than by
      * file path, because a bare file name would collide across version trees — the v1
      * {@code audit-action-report.schema.json} and the v3 one are different documents with different
-     * ids. A missing id fails loudly: a negative sample whose baseline does not resolve has not been
-     * proven to be an old shape at all, and must not be counted as a rejection.
+     * ids. Some ids do repeat across trees ({@code my-confirmation-item.schema.json} is the id of
+     * both the v1 and the v2 document); there the later version wins, exactly as in the contract's
+     * own runner. A missing id fails loudly: a negative sample whose baseline does not resolve has
+     * not been proven to be an old shape at all, and must not be counted as a rejection.
      *
      * 按 schema **自己的 `$id`** 取冻结 schema，与契约索引它们的方式一致。
      *
      * <p>registry 的 {@code negativeSamples[].validUnder} 就是以这种方式指名 schema，而不是用文件路径：
      * 裸文件名会在版本树之间撞车 —— v1 的 {@code audit-action-report.schema.json} 与 v3 的那份是不同的
-     * 文档、带着不同的 id。取不到 id 时**响亮地失败**：基准解不出来的负样例，根本没有被证明是旧形态，
-     * 不能算作一次拒绝。
+     * 文档、带着不同的 id。也有 id 在版本树之间重复的情形（{@code my-confirmation-item.schema.json} 同时
+     * 是 v1 与 v2 两份文档的 id）；那里**高版本胜出**，与契约仓自己的 runner 一致。取不到 id 时**响亮地
+     * 失败**：基准解不出来的负样例，根本没有被证明是旧形态，不能算作一次拒绝。
      */
     public static Map<String, Object> schemaById(String id) {
         Map<String, Object> named = BY_ID.get(id);
@@ -194,24 +202,48 @@ public final class WireSchemas {
         return hash >= 0 ? resolveWithin(named, reference.substring(hash)) : named;
     }
 
-    /** Walks {@code schemas/} once and keys every schema by its own {@code $id}. */
+    /**
+     * Walks {@code schemas/} once and keys every schema by its own {@code $id}.
+     *
+     * <p>Sorted by <em>numeric</em> version first, so a {@code $id} shared by two version trees is
+     * superseded deterministically by the higher one — the same rule the contract's runner
+     * ({@code runner/verify-full-profile.mjs}) and the main repository's {@code wire-schema.spec.ts}
+     * apply. Plain path order would let {@code v1} win over {@code v2} for
+     * {@code my-confirmation-item.schema.json}, and {@code v10} lose to {@code v9}.
+     *
+     * 走一遍 {@code schemas/}，按 schema 自己的 {@code $id} 建索引。
+     *
+     * <p>先按**数值**版本排序，使两个版本树共用的 {@code $id} 由**更高版本**确定性地覆盖 —— 与契约仓的
+     * runner（{@code runner/verify-full-profile.mjs}）以及主仓的 {@code wire-schema.spec.ts} 同一条规则。
+     * 纯路径顺序会让 {@code my-confirmation-item.schema.json} 的 {@code v1} 压过 {@code v2}，也会让
+     * {@code v10} 输给 {@code v9}。
+     */
     private static Map<String, Map<String, Object>> indexById() {
         Map<String, Map<String, Object>> index = new LinkedHashMap<>();
         try (Stream<Path> files = Files.walk(Vectors.dir().resolve("schemas"))) {
-            for (Path file : files.filter(Files::isRegularFile)
+            List<String> paths = files.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString().endsWith(".schema.json"))
-                    .toList()) {
-                Map<String, Object> schema = Vectors.map(Vectors.read(
-                        Vectors.dir().relativize(file).toString().replace('\\', '/')));
+                    .map(path -> Vectors.dir().relativize(path).toString().replace('\\', '/'))
+                    .sorted(Comparator.comparingInt(WireSchemas::versionOfPath)
+                            .thenComparing(Comparator.naturalOrder()))
+                    .toList();
+            for (String path : paths) {
+                Map<String, Object> schema = Vectors.map(Vectors.read(path));
                 Object id = schema.get("$id");
                 if (id != null) {
-                    index.putIfAbsent(String.valueOf(id), schema);
+                    index.put(String.valueOf(id), schema);
                 }
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
         return index;
+    }
+
+    /** The {@code vN} segment of a {@code schemas/vN/…} path, or 0 when the path carries none. */
+    private static int versionOfPath(String path) {
+        Matcher version = VERSION_IN_PATH.matcher(path);
+        return version.find() ? Integer.parseInt(version.group(1)) : 0;
     }
 
     /**
