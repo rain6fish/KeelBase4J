@@ -321,6 +321,10 @@ cmd_gitee() {
               --data-urlencode "body@$TMP/body.md")" || true
     case "$code" in
       2*) echo "Gitee release $tag: body edited (id $id)" ;;
+      401 | 403)
+        error "Gitee rejected the token (HTTP $code) — it has expired or lacks the projects scope"
+        manual_hint
+        return 1 ;;
       *) error "Gitee PATCH for $tag failed (HTTP ${code:-none})"; return 1 ;;
     esac
     return 0
@@ -356,7 +360,7 @@ cmd_gitee() {
 }
 
 cmd_verify() {
-  local tag="$1" repo peeled remote_sha gh_name gitee_out gitee_name gitee_target fffd
+  local tag="$1" repo peeled remote_type remote_sha local_sha gh_name gitee_out gitee_name gitee_target fffd
   repo="$(github_repo)" || { error "cannot tell which GitHub repository this is (set GITHUB_REPOSITORY)"; return 2; }
   PY="$(have_python)" || { error "python3 is required for the Gitee steps"; return 2; }
   extract_notes "$tag" || return $?
@@ -366,10 +370,21 @@ cmd_verify() {
   retry 3 5 gh api "repos/$repo/releases/tags/$tag" --jq .body > "$TMP/gh-body.md" || {
     error "GitHub release $tag cannot be read back"; return 1; }
   gh_name="$(retry 3 5 gh api "repos/$repo/releases/tags/$tag" --jq .name)" || gh_name=""
+  remote_type="$(retry 3 5 gh api "repos/$repo/git/ref/tags/$tag" --jq .object.type)" || remote_type=""
   remote_sha="$(retry 3 5 gh api "repos/$repo/git/ref/tags/$tag" --jq .object.sha)" || remote_sha=""
+  if [ "$remote_type" = "tag" ]; then
+    remote_sha="$(retry 3 5 gh api "repos/$repo/git/tags/$remote_sha" --jq .object.sha)" || remote_sha=""
+  fi
 
-  if [ "$(git -C "$ROOT" rev-parse "$tag")" != "$remote_sha" ]; then
-    error "GitHub tag $tag no longer points at the object this checkout has — the tag moved"
+  # Compare the commit each side peels to, not the tag object: actions/checkout@v5 (fetch-tags: false)
+  # rewrites the local refs/tags/<tag> to point at the commit, so `git rev-parse <tag>` stops being the
+  # annotated tag object the API reports.
+  #
+  # 比两侧 peel 之后的提交，不比 tag 对象：actions/checkout@v5（fetch-tags: false）会把本地
+  # refs/tags/<tag> 改写成指向提交，`git rev-parse <tag>` 于是不再是 API 报出的附注 tag 对象。
+  local_sha="$(git -C "$ROOT" rev-parse "$tag^{commit}")"
+  if [ -z "$remote_sha" ] || [ "$local_sha" != "$remote_sha" ]; then
+    error "GitHub tag $tag does not point at the commit this checkout has — the tag moved"
     return 1
   fi
   if [ "$gh_name" != "$TITLE" ]; then
@@ -419,7 +434,7 @@ PY
   fffd="$(count_fffd "$TMP/gitee-body.md")"
   [ "${fffd:-0}" = "0" ] || { error "Gitee page body contains U+FFFD"; return 1; }
 
-  echo "both pages carry docs/releases/$tag.md verbatim; tag $tag still points at $(git -C "$ROOT" rev-parse "$tag")"
+  echo "both pages carry docs/releases/$tag.md verbatim; tag $tag still points at commit $(git -C "$ROOT" rev-parse "$tag^{commit}")"
 }
 
 retry() { # attempts, delay-seconds, command...
