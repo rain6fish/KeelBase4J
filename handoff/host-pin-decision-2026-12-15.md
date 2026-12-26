@@ -5,6 +5,16 @@ commit, no push. The only write is this file.
 
 只读调查，2026-12-15。两个仓都没有改动：未改 `pom.xml`、未提交、未推送。本次唯一的写入是本文件。
 
+> **Status: superseded (2026-12-25).** The "do not move the pin" decision — holding `0.1.22` / contract
+> `v1.24.0` — was later overturned. The host moved to `0.1.24` / `v1.28.0` on 2026-12-19
+> (`KeelBase-Vue-Pro` `2a3094d20e`), then to `0.1.25` / `v1.30.0` on 2026-12-24 (`7dac110d40`). The text
+> below is the 2026-12-15 decision, kept as history; the current pin is `0.1.25` / `v1.30.0`.
+>
+> **〔2026-12-25 记录更正 · 本决策单已作废〕** 结论「**不抬 pin**（保持 `0.1.22` / 契约 `v1.24.0`）」已被后续提交推翻：
+> 宿主先在 **2026-12-19** 抬到 `0.1.24` / `v1.28.0`（`KeelBase-Vue-Pro` `2a3094d20e`），再于 **2026-12-24**
+> 抬到 `0.1.25` / `v1.30.0`（`7dac110d40`）。下文为 2026-12-15 决策时的原文，保留为历史；现行 pin 以
+> `0.1.25` / `v1.30.0` 为准。
+
 ---
 
 ## English
