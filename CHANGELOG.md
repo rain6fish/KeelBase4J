@@ -14,6 +14,22 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 **English**
 
+### Added
+
+- **The Java conformance gate consumes the registry's negative samples.** The registry lists each
+  shape change's old form under `negativeSamples`, but nothing here read it, so a target schema that
+  grew permissive enough to accept the old form would still pass. A dynamic test now reads the
+  vendored registry on every run and asserts both halves — the sample is valid under the shape it was
+  taken from (`validUnder`, resolved by `$id`) and rejected by the target — and fails rather than
+  skips on a missing fixture or an unresolvable baseline. An empty registry fails too, so the suite
+  cannot pass vacuously.
+- **The coverage gaps mirror R-22's never-written action.** `action-never-recorded` records what
+  `chain-tail-deletion` never covered: an action that occurred but never reached a governed write
+  point leaves no row, and this package carries no independent census, so an absence here is not
+  evidence that nothing happened. The closed fact set, the service's fact table and the test fixture
+  move together, the pinned gap count goes 16 → 17, and a new test asserts the predicate and the
+  verdict both ways.
+
 ### Changed
 
 - **The development line opens at `0.1.26-SNAPSHOT` after v0.1.25.** The tag was cut on 2026-12-23 but
@@ -21,8 +37,50 @@ Each version is written in two blocks — English first, then Chinese — marked
   red ("reactor version 0.1.25 is not greater than the released 0.1.25") and the drift gate reported
   every module's `0.1.25` coordinate as built from a tree the tag does not describe. The reactor and
   all seven module poms now read `0.1.26-SNAPSHOT`.
+- **The vendored contract snapshot moves to v1.31.0.** `sync-vectors.sh --bump v1.31.0` moves the pin
+  in both workflows and the snapshot README and re-syncs the vendored set: three content files change
+  (the signed evidence-signature vector and both registries), and the evidence-package v10 schema and
+  its sample are added. `check-pin-lag --strict` reports no released tag behind, and the README states
+  the contract version the snapshot answers.
+
+### Fixed
+
+- **A `$id` shared by two schema version trees resolves to the higher version.** Two documents
+  claiming one `$id` collided (`my-confirmation-item.schema.json` is both the v1 and the v2 id), and
+  walk order let v1 win, so the v2 negative sample was measured against a document that does not
+  declare `executionState`. The index is now built in numeric `vN` order, so the higher version
+  supersedes — the rule the contract's runner and the main repository's spec apply — and `v10` no
+  longer loses to `v9`.
+- **The cross-check finds the terminal audit row wherever it sits.** One execution leaves several
+  audit rows (an R4 leaves approval, attempt and terminal), and deciding "executed" from the first
+  two rows returned could read an approved write as SOURCE_MISMATCH while both keys agreed — a false
+  accusation against the data side. The predicate now lives in the SQL, a real-write-path test drives
+  `escalate_customer` through the two-person gate and requires CROSS_CHECKED, and a regression puts
+  the terminal row third.
+- **Release-page verification compares the tag's peeled commit, not the tag object.**
+  `actions/checkout@v5` rewrites the local tag ref to the commit it sees, so comparing `rev-parse` on
+  both sides reported "the tag moved" on every release. Both sides now compare the peeled commit, the
+  final line echoes it, and a Gitee 401/403 hints at an expired token.
+- **A generated application's create tool records the fields it wrote, not only the row id.** The
+  emitted tool's result map carried only `success` and `resultId`, so the audit console's fourth
+  question ("what did it become") had no field values to show for a create. It now also carries
+  `customerId` and `note` from the saved entity, which the runtime stores as the ledger's
+  `afterSnapshot`. A generator test pins the emitted source, and the generated-app demo requires the
+  escaped `note` key inside `afterSnapshot`.
 
 **中文**
+
+### 新增
+
+- **Java 一致性门开始消费 registry 的负样例。** registry 把每次形状变更的旧形态登记在
+  `negativeSamples` 下，而本仓此前没有任何地方读它，于是目标 schema 松到新旧都收时仍然全绿。新增的
+  动态测试每次运行现读 vendored registry 并断言两半——样例在它取自的那份形状下合法（`validUnder`，
+  按 `$id` 解析），且被目标形状拒绝；样例缺失或基准解不开时**失败**而不是跳过。registry 为空也判
+  失败，故不会空转通过。
+- **覆盖缺口镜像 R-22 的「从未写入」。** `action-never-recorded` 记下 `chain-tail-deletion` 从未
+  覆盖的那一半：动作发生了却从未走到受治理的写入点，就不留任何行；本包没有独立于治理写入的动作
+  清单，故「这里没有」不能当作「什么都没发生」的证据。闭集事实名、服务的事实表与测试夹具三处一起
+  动，钉死的缺口条数 16 → 17，新用例双向断言谓词与结论。
 
 ### 变更
 
@@ -30,6 +88,28 @@ Each version is written in two blocks — English first, then Chinese — marked
   `0.1.25`，`main` 停在已发布号上：发布后门禁判红（「reactor 版本 0.1.25 不高于已发布的 0.1.25」），
   漂移门禁把各模块 `0.1.25` 坐标报成「从 tag 描述不了的那棵树构建」。现 reactor 与全部七个模块 pom
   都是 `0.1.26-SNAPSHOT`。
+- **vendor 的契约快照移到 v1.31.0。** `sync-vectors.sh --bump v1.31.0` 把两个 workflow 与快照
+  README 里的 pin 抬到 v1.31.0 并重新同步 vendored 集：三个内容文件有变化（入签的
+  evidence-signature 向量与两份 registry），另补入证据包 v10 schema 及其样例。
+  `check-pin-lag --strict` 报落后 0 个发布 tag，README 写明快照应答的契约版本。
+
+### 修复
+
+- **两份 schema 版本树共用的 `$id` 由高版本胜出。** 两个文档占用同一个 `$id` 时会撞车
+  （`my-confirmation-item.schema.json` 同时是 v1 与 v2 的 id），遍历顺序让 v1 拿到它，于是 v2 的
+  负样例被拿去对一份不声明 `executionState` 的文档校验。索引现按数值 `vN` 排序建立，高版本覆盖 ——
+  与契约仓 runner 及主仓 spec 同一条规则 —— `v10` 也不再输给 `v9`。
+- **交叉校验不论终局审计行排第几都能找到它。** 一次执行留下数条审计行（R4 有批准、尝试与终局），
+  用「先读两行」判 executed 会把已批准的写在两个键相同时读成 SOURCE_MISMATCH —— 对数据侧的
+  假指控。谓词现落在 SQL 里；真实写路径测试让 `escalate_customer` 走完双人门并要求报出
+  CROSS_CHECKED，另加一条把终局行放在第三位的回归。
+- **发布页校验改比 tag 解引用后的提交，不比 tag 对象。** `actions/checkout@v5` 会把本地 tag ref
+  改写成它看到的提交，用 `rev-parse` 两侧比对会让每次发版都误报「tag 移动了」。现两侧都比 peel
+  后的提交，末行回显它，Gitee 401/403 时提示 token 过期。
+- **生成应用的新建工具记下它写了哪些字段，而不只是行 id。** 发出的工具结果 map 原本只有 `success`
+  与 `resultId`，故审计控制台的第四问（「改成了什么」）对一次新建没有字段值可显示。现在还会带上
+  保存后实体的 `customerId` 与 `note`，由运行时存成台账的 `afterSnapshot`。生成器测试钉住发出的
+  源码，生成应用演示则要求 `afterSnapshot` 里带转义后的 `note` 键。
 
 ## [0.1.25] - 2026-12-23
 
