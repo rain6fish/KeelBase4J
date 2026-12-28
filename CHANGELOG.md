@@ -16,6 +16,17 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 ### Added
 
+- **The protocol module gains a read-only evidence-package verifier (JV-75).** `EvidenceVerifier`
+  accepts the package formats `/1`–`/9` (and `/10`, whose bytes rule is identical plus the signed
+  `coverage` section) and the evidence-root formats `/3 /4 /6 /7`. It re-runs the structural checks
+  (`seq` continuity, 64-hex hashes, `prevHash` continuity, first-row genesis), recomputes every row's
+  hash from the supplied HMAC keys, verifies the package or root signature in its historical string
+  form and in the `{hmac, sm2}` object form, and asserts that the `/9` `rowRoles` projection covers
+  each chain row exactly once in chain order. SM2-with-SM3 verification is delegated to the host
+  `openssl`, as the reference does, so the artifact stays JDK-only; with no `openssl`, or no trusted
+  key, the outcome is "not checked" and never a pass. Tests replay the vendored
+  `evidence-signature` vector byte for byte and fail on each of the four projection mutations the
+  ruling names: a missing row, a duplicate, an extra row and a reorder.
 - **The Java conformance gate consumes the registry's negative samples.** The registry lists each
   shape change's old form under `negativeSamples`, but nothing here read it, so a target schema that
   grew permissive enough to accept the old form would still pass. A dynamic test now reads the
@@ -72,6 +83,13 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 ### 新增
 
+- **协议模块新增只读证据包验证器（JV-75）。** `EvidenceVerifier` 接受包格式 `/1`–`/9`（以及 `/10`：
+  字节规则相同，只多一个入签的 `coverage` 段）与证据根格式 `/3 /4 /6 /7`：重跑结构检查（`seq` 连续、
+  64 hex hash、`prevHash` 连续、首行 genesis）、用给定 HMAC 密钥重算每行 hash、按历史字符串形态与
+  `{hmac, sm2}` 对象形态验包或证据根的签名，并断言 `/9` 的 `rowRoles` 投影在链序上恰好覆盖每条链行
+  一次。SM2-with-SM3 验签委托宿主 `openssl`（与参照实现一致），故产物仍保持零第三方依赖；无
+  `openssl` 或无验证方公钥时结论是「未核」，绝不判通过。测试对 vendored `evidence-signature` 向量
+  逐字节重放，并对裁定点名的四种投影变形各判失败：缺行、重复、多行、换序。
 - **Java 一致性门开始消费 registry 的负样例。** registry 把每次形状变更的旧形态登记在
   `negativeSamples` 下，而本仓此前没有任何地方读它，于是目标 schema 松到新旧都收时仍然全绿。新增的
   动态测试每次运行现读 vendored registry 并断言两半——样例在它取自的那份形状下合法（`validUnder`，
