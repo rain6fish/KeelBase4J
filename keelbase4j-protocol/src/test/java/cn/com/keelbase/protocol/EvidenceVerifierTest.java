@@ -178,6 +178,61 @@ class EvidenceVerifierTest {
         assertTrue(report.failures().stream().anyMatch(f -> f.name().equals("coverage")));
     }
 
+    /**
+     * A structure-only run stays {@code valid} — but it must never be reported as fully verified.
+     * 只做结构校验仍然 valid，但绝不能被当成「全部验过」。
+     */
+    @Test
+    void structureOnlyIsValidButNotFullyChecked() {
+        EvidenceVerifier.Report report = EvidenceVerifier.verify(sample(), List.of());
+        assertTrue(report.valid(), () -> report.describe());
+        assertFalse(report.fullyChecked(), "no key was given, so nothing was verified / 没给密钥，什么都没验");
+        assertFalse(report.unchecked().isEmpty(), "the skipped assertions must be named / 被跳过的断言要列出来");
+    }
+
+    /**
+     * With a key, every assertion the package needs runs: the historical string signature is checked and
+     * nothing is skipped.
+     * 给了密钥，包里需要的断言都跑了：历史字符串签名验了，没有遗留项。
+     */
+    @Test
+    void keyedRunChecksTheSignatureAndLeavesNothingUnchecked() {
+        EvidenceVerifier.Report report = EvidenceVerifier.verify(signedPackage(), List.of(TEST_KEY));
+        assertTrue(report.valid(), () -> report.describe());
+        assertTrue(report.fullyChecked(), "nothing was skipped / 没有跳过的断言: " + report.describe());
+        assertTrue(report.unchecked().isEmpty());
+    }
+
+    /**
+     * The asymmetric half is the one that can be silently skipped: an SM2 signature is present, but
+     * without the verifier's own public key it is only structure-checked. That must not read as verified.
+     * 真正会被静默跳过的是非对称那一半：包里带着 SM2 签名，但验证方没持公钥时只做了结构校验。这不得算验证过。
+     */
+    @Test
+    void sm2WithoutAVerifierKeyIsNotFullyChecked() {
+        Map<String, Object> pkg = signedPackage();
+        Map<String, Object> sm2 = new LinkedHashMap<>();
+        sm2.put("alg", "SM2-with-SM3");
+        sm2.put("encoding", "raw");
+        sm2.put("userId", "1234567812345678");
+        sm2.put("publicKey", "04" + "11".repeat(64));
+        sm2.put("value", "22".repeat(64));
+
+        String canonical = EvidenceVerifier.packageCanonical(pkg);
+        Map<String, Object> signature = new LinkedHashMap<>();
+        signature.put("hmac", AuditChain.hmacHex(TEST_KEY, canonical));
+        signature.put("sm2", sm2);
+        pkg.put("signature", signature);
+
+        EvidenceVerifier.Report report =
+                EvidenceVerifier.verify(pkg, List.of(TEST_KEY), null);
+        assertTrue(report.valid(), () -> "structure and HMAC still hold / 结构与 HMAC 仍成立\n" + report.describe());
+        assertFalse(report.fullyChecked(), "an unverified SM2 signature must not read as verified / 未验的 SM2 不算验证过");
+        assertTrue(
+                report.unchecked().stream().anyMatch(f -> f.name().equals("signature.sm2")),
+                "the skipped SM2 assertion must be named: " + report.describe());
+    }
+
     private static void assertRowRolesFail(Map<String, Object> pkg, String what) {
         EvidenceVerifier.Report report = EvidenceVerifier.verify(pkg, List.of());
         assertFalse(report.valid(), what + " must fail");

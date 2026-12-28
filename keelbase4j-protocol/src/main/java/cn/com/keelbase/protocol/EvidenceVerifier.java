@@ -48,14 +48,41 @@ public final class EvidenceVerifier {
         }
     }
 
-    /** The whole verification. {@code valid} is true when no finding failed. / 整体结论：无失败即通过。 */
+    /** The whole verification.
+     *
+     * <p>{@code valid} answers only "did any assertion fail?". A structure-only run — no HMAC keys, no
+     * SM2 key, or a host without {@code openssl} — is valid and still says nothing about the
+     * signatures. A caller that reports "the evidence verified" must ask {@link #fullyChecked()} or
+     * print {@link #unchecked()} next to the verdict.
+     *
+     * <p>整体结论：{@code valid} 只回答「有没有断言失败」。只做结构校验的一次运行——没给 HMAC 密钥、
+     * 没给 SM2 公钥、或宿主没有 {@code openssl}——也是 valid，却对签名什么也没说。对外声称「证据已
+     * 验证」的调用方必须问 {@link #fullyChecked()}，或把 {@link #unchecked()} 与结论一并打出。
+     */
     public record Report(String format, List<Finding> findings, Integer brokenSeq) {
+
         public boolean valid() {
             return findings.stream().noneMatch(f -> f.status() == Status.FAIL);
         }
 
+        /**
+         * True only when every assertion ran and passed — no failure <em>and</em> nothing left
+         * unchecked. Use this, not {@link #valid()}, for any "the evidence verified" statement.
+         *
+         * 仅当每个断言都真的跑过且通过时为真：既无失败，也没有「未核」。对外声称「证据已验证」时用这个。
+         */
+        public boolean fullyChecked() {
+            return findings.stream()
+                    .noneMatch(f -> f.status() == Status.FAIL || f.status() == Status.NOT_CHECKED);
+        }
+
         public List<Finding> failures() {
             return findings.stream().filter(f -> f.status() == Status.FAIL).toList();
+        }
+
+        /** What was not checked — the assertions that were skipped rather than passed. / 未核项：被跳过而非通过的断言。 */
+        public List<Finding> unchecked() {
+            return findings.stream().filter(f -> f.status() == Status.NOT_CHECKED).toList();
         }
 
         public String describe() {
