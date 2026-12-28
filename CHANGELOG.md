@@ -10,7 +10,7 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
-## [Unreleased]
+## [0.1.26] - 2026-12-28
 
 **English**
 
