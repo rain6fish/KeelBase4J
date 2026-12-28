@@ -28,3 +28,9 @@
 2. `/10` 是判据之外的顺带支持（字节规则与 `/9` 同 + 入签 `coverage`）；`coverage` 段做「必填 + verdict/gaps 自洽」，不做 `scope/sources` 取值闭集校验。
 3. `maven-javadoc-plugin` 离线不可用，doclint 未在本机跑；注释已按 `--strict` 双语闸与 doclint 常见项自查。
 4. 工作树仅余 `handoff/bl92-redecide-20261225.md`（2026-12-25 起就在的未跟踪件，非本会话产物）。
+
+## 4. 复核后补充（2026-12-28，V1 读码复核 E1）
+
+- **`Report.valid()` 只排除 `FAIL`**（`EvidenceVerifier:53-55`），`NOT_CHECKED` 不计失败。实测（`jshell` 直调主类）：`/9` 样例 = **PASS 8 / NOT_CHECKED 2 / FAIL 0**，`/10` = **9 / 2 / 0**，两者 `valid()` 都是 `true`。引用时写三个数，**不写「valid=true 即验通过」**；两个 `NOT_CHECKED` 是 `chain.recompute`（无密钥）与 `signature`（null）。
+- **下个版本待办**：`Sm2Verifier.java:78` 的 `waitFor()` 无超时；建议加 `fullyChecked()`；SM2 用例缺 `openssl` 时 skip，**跳过 ≠ 验过**，发布读数要写 skip 数。
+- 复核件：`D:/Rain6fish/handoff/jv75-review-20261228.md`。
