@@ -43,11 +43,11 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 ### Changed
 
-- **The development line opens at `0.1.26-SNAPSHOT` after v0.1.25.** The tag was cut on 2026-12-23 but
+- **The development line opened at `0.1.26-SNAPSHOT` after v0.1.25.** The tag was cut on 2026-12-23 but
   the reactor kept reading `0.1.25`, so `main` sat on the released number: the post-release gate went
   red ("reactor version 0.1.25 is not greater than the released 0.1.25") and the drift gate reported
   every module's `0.1.25` coordinate as built from a tree the tag does not describe. The reactor and
-  all seven module poms now read `0.1.26-SNAPSHOT`.
+  all seven module poms read `0.1.26-SNAPSHOT` until this release closed them at `0.1.26`.
 - **The vendored contract snapshot moves to v1.31.0.** `sync-vectors.sh --bump v1.31.0` moves the pin
   in both workflows and the snapshot README and re-syncs the vendored set: three content files change
   (the signed evidence-signature vector and both registries), and the evidence-package v10 schema and
@@ -104,8 +104,8 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 - **开发线在 v0.1.25 之后开于 `0.1.26-SNAPSHOT`。** tag 在 2026-12-23 就打下了，但 reactor 仍写着
   `0.1.25`，`main` 停在已发布号上：发布后门禁判红（「reactor 版本 0.1.25 不高于已发布的 0.1.25」），
-  漂移门禁把各模块 `0.1.25` 坐标报成「从 tag 描述不了的那棵树构建」。现 reactor 与全部七个模块 pom
-  都是 `0.1.26-SNAPSHOT`。
+  漂移门禁把各模块 `0.1.25` 坐标报成「从 tag 描述不了的那棵树构建」。reactor 与全部七个模块 pom
+  在该版一直是 `0.1.26-SNAPSHOT`，本次发布收束为 `0.1.26`。
 - **vendor 的契约快照移到 v1.31.0。** `sync-vectors.sh --bump v1.31.0` 把两个 workflow 与快照
   README 里的 pin 抬到 v1.31.0 并重新同步 vendored 集：三个内容文件有变化（入签的
   evidence-signature 向量与两份 registry），另补入证据包 v10 schema 及其样例。
