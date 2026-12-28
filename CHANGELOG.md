@@ -16,6 +16,11 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 ### Added
 
+- **A caller can tell "nothing failed" from "everything was verified".** `Report` gains
+  `fullyChecked()` (no failure *and* nothing left unchecked) and `unchecked()` (the assertions that
+  were skipped rather than passed). `valid()` alone is true for a structure-only run — no HMAC key,
+  no SM2 key, or a host without `openssl` — so it cannot carry a claim that the evidence verified;
+  such a statement now has to print the three counts or ask `fullyChecked()`.
 - **The protocol module gains a read-only evidence-package verifier (JV-75).** `EvidenceVerifier`
   accepts the package formats `/1`–`/9` (and `/10`, whose bytes rule is identical plus the signed
   `coverage` section) and the evidence-root formats `/3 /4 /6 /7`. It re-runs the structural checks
@@ -83,6 +88,10 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 ### 新增
 
+- **调用方可以区分「没有失败」与「全部验过」。** `Report` 新增 `fullyChecked()`（既无失败、也没有
+  未核）与 `unchecked()`（被跳过而非通过的断言）。只做结构校验的一次运行——没有 HMAC 密钥、没有
+  SM2 密钥、或宿主没有 `openssl`——`valid()` 同样为真，故它承担不了「证据已验证」的说法；这类表述
+  现在必须打出三项计数，或改问 `fullyChecked()`。
 - **协议模块新增只读证据包验证器（JV-75）。** `EvidenceVerifier` 接受包格式 `/1`–`/9`（以及 `/10`：
   字节规则相同，只多一个入签的 `coverage` 段）与证据根格式 `/3 /4 /6 /7`：重跑结构检查（`seq` 连续、
   64 hex hash、`prevHash` 连续、首行 genesis）、用给定 HMAC 密钥重算每行 hash、按历史字符串形态与
