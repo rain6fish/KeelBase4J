@@ -6,9 +6,11 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /**
@@ -17,15 +19,26 @@ import java.util.regex.Pattern;
  * <p>The runtime must stay JDK-only (hard rule 5), and the reference implementation also avoids a
  * third-party crypto library: it shells out to {@code openssl dgst -sm3 -verify}. This class does the
  * same and keeps the same honesty rule — when {@code openssl} is absent the outcome is
- * {@link EvidenceVerifier.Status#NOT_CHECKED}, never a pass. The signature covers
+ * {@link EvidenceVerifier.Status#NOT_CHECKED}, never a pass. A run that outlives
+ * {@link #DEFAULT_TIMEOUT} is destroyed and reported the same way. The signature covers
  * {@code canonical}, which never includes the signature section itself, so the in-package
  * {@code publicKey} is only compared for consistency; the decisive key is the one the verifier holds.
  *
  * <p>SM2-with-SM3 验签委托宿主 {@code openssl}（协议模块零第三方依赖，参照实现也如此）。缺
- * {@code openssl} 时结论是「未核」，绝不判通过。验签对象是 {@code canonical}（不含签名段自身），
+ * {@code openssl} 时结论是「未核」，绝不判通过。运行超过 {@link #DEFAULT_TIMEOUT} 则销毁子进程，
+ * 同样判「未核」。验签对象是 {@code canonical}（不含签名段自身），
  * 故包内 {@code publicKey} 只用于一致性比对，决定性的是验证方自持的公钥。
  */
 final class Sm2Verifier {
+
+    /** Upper bound on one {@code openssl} run; a verifier that hangs must not hang its caller.
+     * A run past it is destroyed and reported {@link EvidenceVerifier.Status#NOT_CHECKED} — a timeout
+     * is neither a pass nor a signature failure.
+     *
+     * <p>单次 {@code openssl} 运行的上界；验签进程卡住不许把调用方一起卡住。超时即销毁子进程并报
+     * 「未核」——超时既不是通过，也不是签名错误。
+     */
+    static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(10);
 
     /** id-ecPublicKey + SM2 OID, BIT STRING carrying an uncompressed point (65 bytes). */
     private static final String SPKI_UNCOMPRESSED_PREFIX = "3059301306072a8648ce3d020106082a811ccf5501822d034200";
@@ -40,6 +53,16 @@ final class Sm2Verifier {
     }
 
     static EvidenceVerifier.Finding verify(String canonical, String trustedPublicKey, Map<String, Object> sm2) {
+        return verify(canonical, trustedPublicKey, sm2, DEFAULT_TIMEOUT, List.of("openssl"));
+    }
+
+    /** Same verification with an explicit wait bound and verifier command — the timeout is a parameter
+     * so a caller (or a test) can shorten it without touching the default.
+     *
+     * <p>同一套验签，但等待上界与验签命令可传参——超时是可覆盖的参数，调用方（或测试）不必改默认值。
+     */
+    static EvidenceVerifier.Finding verify(String canonical, String trustedPublicKey, Map<String, Object> sm2,
+            Duration timeout, List<String> opensslCommand) {
         List<String> issues = structureIssues(sm2);
         if (!issues.isEmpty()) {
             return new EvidenceVerifier.Finding("signature.sm2", EvidenceVerifier.Status.FAIL,
@@ -59,6 +82,7 @@ final class Sm2Verifier {
         }
 
         Path dir = null;
+        Process process = null;
         try {
             dir = Files.createTempDirectory("kb-evidence-sm2");
             Path pub = dir.resolve("pub.der");
@@ -68,14 +92,22 @@ final class Sm2Verifier {
             Files.write(sig, hexToBytes(signatureDerHex(String.valueOf(sm2.get("value")), encoding)));
             Files.write(message, canonical.getBytes(StandardCharsets.UTF_8));
 
-            ProcessBuilder pb = new ProcessBuilder(
-                    "openssl", "dgst", "-sm3", "-verify", pub.toString(), "-keyform", "DER",
-                    "-signature", sig.toString(), "-sigopt", "distid:" + userId);
+            List<String> command = new ArrayList<>(opensslCommand);
+            command.addAll(List.of(
+                    "dgst", "-sm3", "-verify", pub.toString(), "-keyform", "DER",
+                    "-signature", sig.toString(), "-sigopt", "distid:" + userId));
+            ProcessBuilder pb = new ProcessBuilder(command);
             pb.redirectInput(message.toFile());
             pb.redirectErrorStream(true);
-            Process process = pb.start();
+            process = pb.start();
+            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                destroy(process);
+                return new EvidenceVerifier.Finding("signature.sm2", EvidenceVerifier.Status.NOT_CHECKED,
+                        "openssl 超过 " + timeout.toMillis() + " ms 未返回（超时），已终止子进程；SM2 验签未核，"
+                                + "既非通过也不算签名错误 · userId=" + userId);
+            }
             String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            int exit = process.waitFor();
+            int exit = process.exitValue();
             return exit == 0
                     ? new EvidenceVerifier.Finding("signature.sm2", EvidenceVerifier.Status.PASS,
                             "SM2-with-SM3 验签通过 · userId=" + userId)
@@ -85,11 +117,24 @@ final class Sm2Verifier {
             return new EvidenceVerifier.Finding("signature.sm2", EvidenceVerifier.Status.NOT_CHECKED,
                     "宿主无 openssl，SM2 验签无法进行（不判通过）：" + e.getMessage());
         } catch (InterruptedException e) {
+            destroy(process);
             Thread.currentThread().interrupt();
             return new EvidenceVerifier.Finding("signature.sm2", EvidenceVerifier.Status.NOT_CHECKED,
                     "SM2 验签被中断");
         } finally {
             deleteQuietly(dir);
+        }
+    }
+
+    private static void destroy(Process process) {
+        if (process == null) {
+            return;
+        }
+        process.destroyForcibly();
+        try {
+            process.waitFor(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

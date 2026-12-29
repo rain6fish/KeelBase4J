@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package cn.com.keelbase.protocol;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -9,6 +10,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,6 +104,50 @@ class Sm2VerifierTest {
                 report.findings().stream().anyMatch(
                         f -> f.name().equals("signature.sm2") && f.status() == EvidenceVerifier.Status.NOT_CHECKED),
                 "no trusted key must read as NOT_CHECKED, not as a pass");
+    }
+
+    /**
+     * A verifier that never returns must not block the caller forever: the wait is bounded, the child
+     * is destroyed, and the outcome is NOT_CHECKED — a timeout is neither a pass nor a bad signature.
+     *
+     * <p>永不返回的验签进程不许把调用方无限期挂住：等待有上界、子进程被销毁，结论是「未核」——
+     * 超时既不是通过，也不是签名错误。
+     */
+    @Test
+    void hungOpensslTimesOutAsNotCheckedAndIsKilled() throws Exception {
+        Map<String, Object> sm2 = new LinkedHashMap<>();
+        sm2.put("alg", "SM2-with-SM3");
+        sm2.put("encoding", "der");
+        sm2.put("userId", USER_ID);
+        sm2.put("publicKey", "04" + "ab".repeat(64));
+        sm2.put("value", "30");
+
+        String java = Path.of(System.getProperty("java.home"), "bin",
+                System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java").toString();
+        List<String> hangCommand = List.of(java, "-cp", System.getProperty("java.class.path"),
+                Sm2VerifierHangFixture.class.getName());
+
+        long start = System.nanoTime();
+        EvidenceVerifier.Finding finding = Sm2Verifier.verify(
+                "canonical", String.valueOf(sm2.get("publicKey")), sm2, Duration.ofMillis(300), hangCommand);
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+
+        assertEquals(EvidenceVerifier.Status.NOT_CHECKED, finding.status(),
+                "a hung verifier is unverified, never a pass or a signature failure: " + finding);
+        assertTrue(elapsedMs < 2_000, "the wait must be bounded by the timeout, took " + elapsedMs + " ms");
+        assertTrue(finding.detail().contains("超时"), "the detail must say it timed out: " + finding.detail());
+
+        long deadline = System.currentTimeMillis() + 2_000;
+        while (System.currentTimeMillis() < deadline && hangProcessAlive()) {
+            Thread.sleep(50);
+        }
+        assertFalse(hangProcessAlive(), "the hung child process must be destroyed");
+    }
+
+    private static boolean hangProcessAlive() {
+        return ProcessHandle.current().descendants()
+                .anyMatch(p -> p.isAlive()
+                        && p.info().commandLine().orElse("").contains("Sm2VerifierHangFixture"));
     }
 
     private static Map<String, Object> basePackage() {
