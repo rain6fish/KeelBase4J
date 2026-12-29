@@ -20,7 +20,7 @@ repository — the same files any other implementation would use.
 
 **Articles** — the long-form essays behind these decisions, on AI execution governance and AI audit evidence: [keelbase.hashnode.dev](https://keelbase.hashnode.dev/).
 
-<!-- BEGIN keelbase-family:en sha256:2743226df85f7500d6e30d910db375b8c9e34cabc72b6e86a56952052e32273d -->
+<!-- BEGIN keelbase-family:en sha256:ca57c28188c40a9374acfd016aadea0193f5429af13d620cd5a59757eb5bdf3b -->
 ## 🧬 The KeelBase family
 
 <p align="center">
@@ -53,7 +53,7 @@ repository — the same files any other implementation would use.
 |---|---|---|---|
 | [`KeelBase`](https://github.com/rain6fish/KeelBase) | Reference implementation · product documentation · demo | TypeScript · NestJS · Vue · Flutter | active |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) | The Java carrier of the same protocol | Java 17 · Spring Boot | active |
-| [`KeelBase-java-starter`](https://github.com/rain6fish/KeelBase-java-starter) | Wire an existing Java/Spring system in as governed AI tools | Maven · Gradle | 0.1.x |
+| [`KeelBase-java-starter`](https://github.com/rain6fish/KeelBase-java-starter) | Wire an existing Java/Spring system in as governed AI tools | Maven · Gradle | v0.2.0 |
 | [`KeelBase-Vue-Pro`](https://github.com/rain6fish/KeelBase-Vue-Pro) | Host adapter — the governance layer on a yudao platform | Java · Vue 3 | active |
 | [`keelbase-contract`](https://github.com/rain6fish/keelbase-contract) | The protocol itself — schemas, vectors, the version line | JSON Schema | v1.x |
 | `KeelBase-Delivery-Kit` (KDK) | AI-agent-driven engineering and delivery toolchain — private | Node.js · Vue 3 · Electron | v0.1 |
