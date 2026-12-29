@@ -10,6 +10,29 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
+## [0.1.27] - 2026-12-29
+
+**English**
+
+### Fixed
+
+- **The SM2 verifier's subprocess wait is bounded.** `Sm2Verifier` ran `openssl dgst -sm3 -verify` and
+  waited on it with no limit, so a hung verifier blocked the caller indefinitely — and one that
+  eventually exited zero could be read as a pass. The wait now stops at `DEFAULT_TIMEOUT` (10 seconds,
+  overridable through a package-private overload); past it the child is destroyed and the outcome is
+  `NOT_CHECKED`, because a timeout is neither a pass nor a signature failure. A test stands a JVM
+  fixture in for the hung verifier, so the bound is exercised on hosts whether or not `openssl` is
+  installed.
+
+**中文**
+
+### 修复
+
+- **SM2 验签的子进程等待有了上界。** `Sm2Verifier` 运行 `openssl dgst -sm3 -verify` 后对它无限期等待，
+  验签进程一挂住就把调用方一起挂住；而它最终零退出时，还可能被读成「通过」。现在等待止于
+  `DEFAULT_TIMEOUT`（10 秒，可经同包重载覆盖）；超过即销毁子进程并判 `NOT_CHECKED`——超时既不是通过，
+  也不是签名错误。测试用一个 JVM 夹具冒充挂起的验签进程，故无论宿主有没有 `openssl` 都真跑这道上界。
+
 ## [0.1.26] - 2026-12-28
 
 **English**
