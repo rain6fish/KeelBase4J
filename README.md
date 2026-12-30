@@ -194,17 +194,28 @@ Green is a statement about **this checkout's build and gates**, not about the ru
 a real stack. The jobs in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) build and test the
 tree on JDK 17 and 25, reproduce the frozen vectors, diff the snapshot against the versions it is
 pinned to, check the comment and commit shape, build the release set, and scan the declared
-dependencies. The one external service any job starts is a PostgreSQL 17 container, and that job
-(`postgres-dialect`) applies and validates the core's migrations in it — it does not boot the runtime
-and drive it.
+dependencies. The external service any job starts is a PostgreSQL 17 container, and two jobs use it:
+`postgres-dialect` applies and validates the core's migrations in it, and `postgres-guarded` runs the
+two other guarded classes — one of them boots the runtime in two child JVMs that share one database
+and calls the release service directly.
 
-No job starts the runtime application, serves HTTP from it, attaches a real model or identity
-provider, or deploys a generated app. Those paths are covered, when they are covered, by the
-human-run demos in the table above — and the demos that need a model key stay out of CI on purpose.
-Two consequences worth stating plainly: a green badge never means a runtime behaviour was verified on
-a real stack, and a job only measures what its own assertions name — a test that skips itself leaves
-the build green, which is why `postgres-dialect` asserts that its test **ran**, not merely that the
-build passed.
+No job serves HTTP from the runtime, attaches a real model or identity provider, or deploys a
+generated app; `postgres-guarded` starts it twice, but only to call one service from two processes.
+Those paths are covered, when they are covered, by the human-run demos in the table above — and the
+demos that need a model key stay out of CI on purpose. Two consequences worth stating plainly: a
+green badge never means a runtime behaviour was verified on a real stack, and a job only measures
+what its own assertions name — a test that skips itself leaves the build green, which is why
+`postgres-dialect` and `postgres-guarded` assert that their tests **ran**, not merely that the build
+passed.
+
+### Reading `Tests run … / Skipped …` and the skipped gates
+
+A green release gate can still say `Skipped 9` or `6 道门未验`. Those are not passes and not failures
+— they are dimensions this run did not measure, and
+[docs/verification-and-skipped-tests.md](docs/verification-and-skipped-tests.md) says what each count
+holds: which gates skip for a missing credential and which for a missing condition, which classes
+skip without a PostgreSQL or without `openssl`, and how to make them run locally.
+
 
 A real-stack leg is a design, not a claim, and none exists here: a long-lived runner (or a compose
 stack per run), a seeded database, the generated app started on a port, and criteria asserted over
