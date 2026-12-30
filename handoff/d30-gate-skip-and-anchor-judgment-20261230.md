@@ -78,6 +78,20 @@ guarded tests as a reason not to share the database, but no job was added for th
 run nowhere unless a person exports the variable and runs them by hand. This is a pre-existing coverage
 gap that the new summary makes visible; this task did not change it.
 
+### Run on a real PostgreSQL (follow-up, same day)
+
+A local `postgres:17` container (Docker, host port 55432, one database per class) with
+`KEELBASE_PG_URL` / `KEELBASE_PG_USER` / `KEELBASE_PG_PASSWORD` set:
+
+- `mvn -pl keelbase4j-core -am test -Dtest=ReadFaceTenantIsolationTest` →
+  `Tests run: 7, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS (28 s total).
+- `mvn -pl keelbase4j-runtime -am test -Dtest=ClaimReleaseCrossProcessTest` →
+  `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0`, BUILD SUCCESS (70 s total; the test itself 63.58 s,
+  including the two child JVMs and eight rounds).
+
+So the nine skips are environmental only: both classes are healthy and pass when something supplies the
+URL. The gap is coverage, not correctness — CI supplies it only to `PostgresMigrationTest`.
+
 ### Not covered
 
 - The three environment-gated families are the ones counted. `demo-golden-path.sh` and
@@ -179,6 +193,18 @@ CI 只覆盖第一个：`postgres-dialect` job 提供 `KEELBASE_PG_URL`（`ci.ym
 没有 `KEELBASE_PG_URL`，其它工作流与脚本也没有提供（已在整个 `.github/`、`scripts/` 内核对）。job 注释
 `:249` 把 runtime 模块那批受守卫的测试当作「不共用数据库」的理由，但从没为它们加过 job，故这 8 条断言
 除非有人手工导出变量去跑，否则哪儿都不跑。这是新汇总照出来的**既有覆盖缺口**，本任务没有改动它。
+
+**在真 PostgreSQL 上实跑（同日跟进）**：本机 `postgres:17` 容器（Docker，宿主端口 55432，每个类一个独立库），
+设好 `KEELBASE_PG_URL` / `KEELBASE_PG_USER` / `KEELBASE_PG_PASSWORD` 后：
+
+- `mvn -pl keelbase4j-core -am test -Dtest=ReadFaceTenantIsolationTest` →
+  `Tests run: 7, Failures: 0, Errors: 0, Skipped: 0`，BUILD SUCCESS（全程 28 s）。
+- `mvn -pl keelbase4j-runtime -am test -Dtest=ClaimReleaseCrossProcessTest` →
+  `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0`，BUILD SUCCESS（全程 70 s；用例本身 63.58 s，
+  含两个子 JVM 与八轮）。
+
+故九条跳过纯粹是环境原因：两个类都是健康的，只要有东西提供 URL 就能通过。缺口在**覆盖**，不在正确性 ——
+CI 只把 URL 给了 `PostgresMigrationTest`。
 
 **未覆盖**：只统计三个环境条件族。`demo-golden-path.sh` 与 `demo-pm-reference.sh` 不计 —— 它们按决定不在
 门禁内，不是「本次跳过」。`HOST_ENV=1` 但缺宿主检出仍判 FAIL（显式要求的比对跑不了是失败，不是「未验」）。
