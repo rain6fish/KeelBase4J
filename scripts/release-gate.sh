@@ -384,7 +384,14 @@ if mvn -B -ntp -DskipTests install -pl keelbase4j-runtime -am >/dev/null 2>&1; t
 else
   gate "Release(装 runtime)" fail "mvn install -pl keelbase4j-runtime -am"
 fi
-REL_OUT=$(mvn -B -ntp -Prelease -DskipTests -pl 'keelbase4j-springai,!keelbase4j-runtime' -am package -Dkeelbase.contract.version="$PIN_REL" 2>&1) || true
+# The release build starts from a clean tree: `target/` may still hold jars from earlier versions
+# (this repository builds several 0.1.x versions side by side), and `check-jar-contract-version.sh`
+# reads every jar in a module's target. Without `clean`, a stale jar built under an older pin turns
+# this gate red on a machine that had nothing to fix — a false red no fresh CI checkout can show.
+# 发布构建从干净状态开始：`target/` 里可能还躺着更早版本的 jar（本仓会并存构建多个 0.1.x 版本），
+# 而 `check-jar-contract-version.sh` 会读一个模块 target 下的每个 jar。不加 `clean`，一枚按旧 pin
+# 构建的旧 jar 就会让这道门在「本来无一处要修」的机器上变红 —— 那是任何新鲜 CI 检出都看不到的假红。
+REL_OUT=$(mvn -B -ntp -Prelease -DskipTests -pl 'keelbase4j-springai,!keelbase4j-runtime' -am clean package -Dkeelbase.contract.version="$PIN_REL" 2>&1) || true
 if grep -q "BUILD SUCCESS" <<<"$REL_OUT"; then
   gate "Release(publish set 在 release profile 下构建，sources + javadoc)" pass
 else
