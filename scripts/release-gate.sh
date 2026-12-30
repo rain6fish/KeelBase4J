@@ -25,6 +25,11 @@
 #   9. the JDK build-number gate's own parser still tells a three-part version (`25.0.5+8`) from a
 #      four-part one (`17.0.20.1+1`) — the shape it used to mis-split. The live reading stays in CI:
 #      a machine whose JDK is below the line would otherwise turn this gate red for its environment.
+#  10. the closing summary states how much of the run was **not** verified. Every dimension left
+#      unexecuted is counted and named with the kind of reason — a missing credential (no model key) is
+#      counted apart from a condition the machine does not meet (no Docker, no sibling checkout) — and
+#      the conformance transcript's surefire totals are read back with their skipped count and the
+#      classes that skipped. A skipped test is not a verified one.
 #
 # Five things are deliberately out of the default run, each for a reason rather than for time:
 #   * `demo-golden-path.sh` needs the main repository's Web-Admin-Vue checkout. A gate that depends on a
@@ -47,13 +52,15 @@
 # lesson once. `release.yml` is read too, and a disagreement between the two is a failure.
 #
 #   bash scripts/release-gate.sh            # deterministic gate (CI-able)
+#   bash scripts/release-gate.sh --self-test # only the closing summary's accounting (no Maven, seconds)
 #   LLM_ENV=1 bash scripts/release-gate.sh  # + the adapter demos (needs a model key)
 #   HOST_ENV=1 bash scripts/release-gate.sh # + the cross-repository object-key check (needs the host checkout)
 #
 # Invoked through `bash` for the reason the demo scripts are: the executable bit cannot be committed
 # from this repository's development platform, so the index carries mode 100644.
 #
-# Output: one PASS/FAIL per dimension, then a single summary line; exit 0 only when nothing failed.
+# Output: one PASS/FAIL per dimension, then a summary that also counts what was skipped and why (and
+# the surefire tests skipped); exit 0 only when nothing failed.
 #
 # A local install shadows Maven Central for every coordinate it touches. The `mvn install` below
 # (`-pl keelbase4j-runtime -am`) writes this tree's `keelbase4j-core`, `keelbase4j-protocol` and the
@@ -85,6 +92,9 @@
 #      `HOST_ENV=1` 之后，因为它们需要宿主检出。
 #   9. JDK 构建号闸自己的解析器仍分得清三段版本（`25.0.5+8`）与四段版本（`17.0.20.1+1`）—— 它此前
 #      拆错过的那种形状。**实读**留在 CI：否则一台 JDK 低于修复线的机器会让这道门禁因**环境**变红。
+#  10. 收尾汇总写明这次有多少**没验**。每一道没执行的维度都被计数并按原因类别点名 —— 缺凭据（无模型 key）
+#      与机器不满足条件（无 Docker、无兄弟检出）分开计 —— 并从 Conformance 的输出里读回 surefire 的
+#      skipped 数与被跳过的测试类。被跳过的测试不算验过。
 #
 # 有五件事**有意**不在默认跑，理由各有其理、不是省时间：
 #   * `demo-golden-path.sh` 需要主仓的 Web-Admin-Vue 检出。门禁若依赖相邻仓库的工作树，就会在本就没有它
@@ -103,11 +113,13 @@
 # 而本仓已经为这条教训付过一次账。`release.yml` 也读，两者不一致即判失败。
 #
 #   bash scripts/release-gate.sh            # 确定性门禁（可进 CI）
+#   bash scripts/release-gate.sh --self-test # 只跑收尾汇总的计账（不起 Maven，几秒）
 #   LLM_ENV=1 bash scripts/release-gate.sh  # + 适配器 demo（需模型 key）
 #
 # 用 `bash` 调用，理由与那些 demo 脚本相同：本仓的开发平台上可执行位提交不进去，索引里是 100644。
 #
-# 输出：每维一行 PASS/FAIL，末尾一行汇总；只有全不失败才退 0。
+# 输出：每维一行 PASS/FAIL，末尾汇总同时给出跳过了多少、为什么跳过（以及 surefire 跳过的测试）；
+# 只有全不失败才退 0。
 #
 # 本地 install 会遮蔽 Maven Central。下面那条 `mvn install`（`-pl keelbase4j-runtime -am`）把本树的
 # `keelbase4j-core`、`keelbase4j-protocol` 等以本树的版本装进 `~/.m2` —— 正是这次发布即将发出的那个版本 ——
@@ -122,11 +134,75 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 
+SELFTEST=0
+if [ "${1:-}" = "--self-test" ]; then SELFTEST=1; fi
+
 PASS=0; FAIL=0
+SKIP=0; SKIP_CRED=0; SKIP_COND=0
+SKIP_NOTES=()
+TEST_TOTAL=""; TEST_SKIPPED=""; TEST_SKIP_NOTES=()
 gate() { # name ok detail
   local name="$1"; local ok="$2"; local detail="${3:-}"
   if [ "$ok" = "pass" ]; then echo "  ✓ $name  PASS"; PASS=$((PASS+1));
   else echo "  ✗ $name  FAIL${detail:+ — $detail}"; FAIL=$((FAIL+1)); fi
+}
+
+# A gate that did not run is not a gate that passed. Every dimension left unexecuted goes through here
+# with the *kind* of reason — a missing credential is different from a condition the machine does not
+# meet — so the closing summary can answer "how much of this run was not verified, and why".
+# 没跑的门禁不等于通过的门禁。每一道没执行的维度都从这里过，并带上**原因类别** —— 缺凭据与机器不满足
+# 条件是两回事 —— 于是收尾汇总能回答「这次有多少没验、为什么」。
+skip() { # name kind(credential|condition) detail
+  local name="$1" kind="$2" detail="${3:-}" label
+  case "$kind" in
+    credential) label='凭据缺失'; SKIP_CRED=$((SKIP_CRED+1)) ;;
+    condition)  label='条件不满足'; SKIP_COND=$((SKIP_COND+1)) ;;
+    *) echo "release-gate: skip(): 未知的跳过类别 '$kind'（只认 credential / condition）" >&2; exit 2 ;;
+  esac
+  SKIP=$((SKIP+1))
+  SKIP_NOTES+=("[$label] $name — $detail")
+  echo "  ↷ $name  SKIP（$label：$detail）"
+}
+
+# Surefire says how many tests ran and how many it skipped, per class and per module. Both numbers are
+# read out of the transcript the conformance gate already captured: a skipped test is not a verified
+# one, and the class name is what makes the count auditable instead of a number one has to trust.
+# Surefire 按类与按模块报「跑了多少、跳过多少」。两个数都从 Conformance 那道门已捕获的输出里读：被跳过的
+# 测试不算验过，而类名让这个数可审计，而不只是一个要你信的数目。
+note_tests() { # mvn-transcript
+  local out="$1" line found=0 total=0 skipped=0 cls n
+  TEST_TOTAL=""; TEST_SKIPPED=""; TEST_SKIP_NOTES=()
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    if [[ "$line" =~ ^\[(INFO|WARNING|ERROR)\][[:space:]]Tests\ run:\ ([0-9]+),\ Failures:\ [0-9]+,\ Errors:\ [0-9]+,\ Skipped:\ ([0-9]+)$ ]]; then
+      found=1
+      total=$((total + BASH_REMATCH[2])); skipped=$((skipped + BASH_REMATCH[3]))
+    elif [[ "$line" =~ ^\[(INFO|WARNING|ERROR)\][[:space:]]Tests\ run:\ ([0-9]+),\ Failures:\ [0-9]+,\ Errors:\ [0-9]+,\ Skipped:\ ([0-9]+),\ Time\ elapsed:.*--\ in\ (.+)$ ]]; then
+      n="${BASH_REMATCH[3]}"; cls="${BASH_REMATCH[4]}"
+      if [ "$n" -gt 0 ]; then TEST_SKIP_NOTES+=("$cls — $n 条 skipped"); fi
+    fi
+  done <<< "$out"
+  if [ "$found" = 1 ]; then TEST_TOTAL="$total"; TEST_SKIPPED="$skipped"; fi
+  return 0
+}
+
+render_summary() {
+  local verdict note
+  if [ "$FAIL" -eq 0 ]; then verdict=PASS; else verdict=FAIL; fi
+  echo ""
+  echo "═══ Release Gate: $verdict（${PASS} pass / ${FAIL} fail / ${SKIP} 道门未验）═══"
+  if [ "$SKIP" -gt 0 ]; then
+    echo "未验 $SKIP 道门 —— 凭据缺失 $SKIP_CRED · 条件不满足 $SKIP_COND："
+    for note in ${SKIP_NOTES[@]+"${SKIP_NOTES[@]}"}; do echo "  ↷ $note"; done
+  else
+    echo "未验 0 道门 —— 本次跑到的每一道都给出了结论。"
+  fi
+  if [ -n "$TEST_TOTAL" ]; then
+    echo "测试：Tests run $TEST_TOTAL / Skipped $TEST_SKIPPED —— 跳过 ≠ 验过。"
+    for note in ${TEST_SKIP_NOTES[@]+"${TEST_SKIP_NOTES[@]}"}; do echo "  ↷ [测试跳过] $note"; done
+  else
+    echo "测试：未采集到 surefire 汇总（mvn verify 没跑到测试）—— 测试这一项本次未验。"
+  fi
 }
 
 # A demo's verdict is its own summary line, not its exit status alone: a script that dies mid-run also
@@ -160,6 +236,59 @@ pin_of() { # workflow-file
   awk '/repository: rain6fish\/keelbase-contract/ { f = 1 } f && /^[[:space:]]*ref:/ { sub(/^[[:space:]]*ref:[[:space:]]*/, ""); print; exit }' "$1"
 }
 
+# The summary is the part an operator quotes when reporting a release, so its accounting is tested the
+# way every other claim in this repository is: through its caller, on fixed inputs, failing before it
+# passes. `--self-test` runs that accounting alone — it starts no Maven build and touches no sibling
+# checkout — so the shape of the summary can be checked in seconds.
+# 汇总正是操作者在发布报告里引用的那部分，故它的计账与仓里其它声称一样要测：经调用方、用固定输入、
+# 先红后绿。`--self-test` 只跑这层计账 —— 不起任何 Maven 构建、不碰兄弟检出 —— 几秒内就能核出汇总形状。
+self_test() {
+  local out fails=0 checks=0
+  check() { # what ok
+    checks=$((checks+1))
+    if [ "$2" = "1" ]; then echo "  ✓ $1"
+    else echo "  ✗ $1"; fails=$((fails+1)); fi
+  }
+  contains() { case "$1" in *"$2"*) echo 1 ;; *) echo 0 ;; esac; }
+
+  # 1) Gate-level skips: two categories, counted apart, each skip named in the summary.
+  PASS=0; FAIL=0; SKIP=0; SKIP_CRED=0; SKIP_COND=0; SKIP_NOTES=()
+  TEST_TOTAL=""; TEST_SKIPPED=""; TEST_SKIP_NOTES=()
+  gate "自检·通过" pass >/dev/null
+  gate "自检·失败" fail "有意失败" >/dev/null
+  skip "自检·凭据" credential "无模型 key（自检）" >/dev/null
+  skip "自检·条件" condition "无 Docker（自检）" >/dev/null
+  out=$(render_summary)
+  check "汇总行同时带 pass / fail / 道门未验 三个数" "$(contains "$out" "1 pass / 1 fail / 2 道门未验")"
+  check "未验按凭据缺失 / 条件不满足分列" "$(contains "$out" "凭据缺失 1 · 条件不满足 1")"
+  check "凭据类跳过被点名" "$(contains "$out" "[凭据缺失] 自检·凭据")"
+  check "条件类跳过被点名" "$(contains "$out" "[条件不满足] 自检·条件")"
+
+  # 2) Surefire transcript: totals come from the per-module line, names from the per-class lines.
+  note_tests '[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 2, Time elapsed: 0.5 s -- in com.example.SkippyTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 2'
+  check "surefire 合计读作 5 条、其中跳过 2 条" \
+    "$([ "$TEST_TOTAL" = "5" ] && [ "$TEST_SKIPPED" = "2" ] && echo 1 || echo 0)"
+  check "被跳过的测试类被点名" "$(contains "$(printf '%s\n' "${TEST_SKIP_NOTES[@]}")" "com.example.SkippyTest")"
+
+  # 3) Zero skips is stated, not implied by silence.
+  PASS=0; FAIL=0; SKIP=0; SKIP_CRED=0; SKIP_COND=0; SKIP_NOTES=()
+  TEST_TOTAL=10; TEST_SKIPPED=0; TEST_SKIP_NOTES=()
+  gate "自检·通过" pass >/dev/null
+  out=$(render_summary)
+  check "零道门跳过时明说 0" "$(contains "$out" "0 道门未验")"
+  check "零测试跳过时明说 Skipped 0" "$(contains "$out" "Skipped 0")"
+
+  # 4) An unknown category is refused; a typo must not silently become one of the two counts.
+  if ( skip "自检·坏类别" mystery "x" ) >/dev/null 2>&1; then check "未知跳过类别被拒" 0
+  else check "未知跳过类别被拒" 1; fi
+
+  if [ "$fails" -eq 0 ]; then echo "self-test: PASS（$checks 项）"; return 0; fi
+  echo "self-test: FAIL（$fails / $checks 项不成立）"; return 1
+}
+
+if [ "$SELFTEST" = 1 ]; then self_test; exit $?; fi
+
 echo "═══ KeelBase4J Release Gate ═══"
 echo "模式：$([ "${LLM_ENV:-}" = "1" ] && echo 'LLM 全量（需模型 key）' || echo '确定性（可 CI）')"
 echo ""
@@ -173,6 +302,7 @@ else
   gate "Conformance(契约向量 + 生成器 + 运行时 + 适配器)" fail "mvn verify"
   echo "── 明细 — mvn verify 输出尾部 ──"; printf '%s\n' "$CONF_OUT" | tail -n 40; echo "── /明细 ──"
 fi
+note_tests "$CONF_OUT"
 
 # ── Drift：vendored 快照仍等于它的两个来源 ─────────────────────────────────────
 echo "→ [Drift] vendored 快照 == 契约@pin + 主仓场景包"
@@ -321,12 +451,18 @@ else
 fi
 
 # ── Run / Adversarial：LLM 部分（需 LLM_ENV=1）────────────────────────────────
-if [ "${LLM_ENV:-}" = "1" ]; then
+if [ "${LLM_ENV:-}" = "1" ] && [ -n "${DEEPSEEK_API_KEY:-}" ]; then
   echo "→ [Run/Adversarial] 适配器在真模型上（需模型 key）"
   run_demo "Run/Adversarial(真模型上接缝)" ./scripts/demo-springai.sh
   run_demo "Run/Adversarial(真模型驱动框架自己的多步循环)" ./scripts/demo-springai-task.sh
+elif [ "${LLM_ENV:-}" = "1" ]; then
+  echo "→ [Run/Adversarial] 适配器 demo 标注（LLM_ENV=1，但 DEEPSEEK_API_KEY 为空）"
+  skip "Run/Adversarial(真模型上接缝)" credential "LLM_ENV=1，但没有 DEEPSEEK_API_KEY"
+  skip "Run/Adversarial(真模型驱动框架自己的多步循环)" credential "LLM_ENV=1，但没有 DEEPSEEK_API_KEY"
 else
   echo "→ [Run/Adversarial] LLM 部分标注（LLM_ENV=1 时跑 demo-springai.sh + demo-springai-task.sh）"
+  skip "Run/Adversarial(真模型上接缝)" credential "无模型 key（LLM_ENV≠1）"
+  skip "Run/Adversarial(真模型驱动框架自己的多步循环)" credential "无模型 key（LLM_ENV≠1）"
 fi
 
 # ── Generated / PostgreSQL：B 档「能试点」那条线（需 PG_ENV=1，且本机有 Docker）────────────────
@@ -335,6 +471,7 @@ if [ "${PG_ENV:-}" = "1" ]; then
   run_demo "Generated(生成物真跑 PostgreSQL：迁移 + validate + 往返读回)" ./scripts/demo-generated-app-pg.sh
 else
   echo "→ [Generated] PostgreSQL 部分标注（PG_ENV=1 时跑 demo-generated-app-pg.sh —— 需 Docker 起一个 postgres:17）"
+  skip "Generated(生成物真跑 PostgreSQL：迁移 + validate + 往返读回)" condition "PG_ENV≠1（需 Docker 起一个 postgres:17）"
 fi
 
 # ── Host：带类型对象键——两道闸都留（旧闸自检 + 单一定义常跑；跨仓比对需 HOST_ENV=1 + 宿主检出）──
@@ -382,8 +519,11 @@ if [ "${HOST_ENV:-}" = "1" ]; then
 
 else
   echo "  ↷ 跨仓实跑标注（HOST_ENV=1 时跑两道闸：check-object-key-contract.mjs --strict --require --host … 与 check-host-object-key.mjs --require --host —— 需 KeelBase-Vue-Pro 检出）"
+  skip "Host(闸自检：三种扰动都拦下)" condition "HOST_ENV≠1（需 KeelBase-Vue-Pro 检出）"
+  skip "Host(定义 ↔ 宿主写入方 ↔ 控制台)" condition "HOST_ENV≠1（需 KeelBase-Vue-Pro 检出）"
+  skip "Host(旧闸：对象键拼写跨仓一致)" condition "HOST_ENV≠1（需 KeelBase-Vue-Pro 检出）"
 fi
 
 echo ""
-echo "═══ Release Gate: $([ $FAIL -eq 0 ] && echo 'PASS' || echo 'FAIL')（${PASS} pass / ${FAIL} fail）═══"
+render_summary
 [ $FAIL -eq 0 ]
