@@ -92,6 +92,18 @@ A local `postgres:17` container (Docker, host port 55432, one database per class
 So the nine skips are environmental only: both classes are healthy and pass when something supplies the
 URL. The gap is coverage, not correctness — CI supplies it only to `PostgresMigrationTest`.
 
+### Disposition of the gap (2026-12-30, after the run)
+
+The user ruled "wire them into CI". A concurrent session (`d30-4j-ci-gap`, started by the same parent)
+already had the change in flight in this checkout — a `postgres-guarded` job with one database per class,
+`check-surefire-ran.sh` factored out of the dialect job, and the header claims updated — so this session
+did not write `ci.yml`. Read-only review of that diff: YAML parses (12 jobs), the per-class databases and
+filters match what the local run proved, and the surefire guard is equivalent to the dialect job's inline
+one. One finding was sent to that session: header claim 11 says "the only job that starts the runtime",
+which is not true — the conformance legs' runtime-module `@SpringBootTest`s boot `KeelBase4JApplication`
+in-process too; the accurate claim is "boots it in separate processes" (the two child JVMs). The first CI
+run remains unverified until the change is pushed.
+
 ### Not covered
 
 - The three environment-gated families are the ones counted. `demo-golden-path.sh` and
@@ -205,6 +217,14 @@ CI 只覆盖第一个：`postgres-dialect` job 提供 `KEELBASE_PG_URL`（`ci.ym
 
 故九条跳过纯粹是环境原因：两个类都是健康的，只要有东西提供 URL 就能通过。缺口在**覆盖**，不在正确性 ——
 CI 只把 URL 给了 `PostgresMigrationTest`。
+
+**缺口的处置（2026-12-30，实跑之后）**：用户裁「接进 CI」。同一父会话派生的并发会话 `d30-4j-ci-gap` 已在
+本检出里做同一件事 —— 新增 `postgres-guarded` job、每类一个独立库、把 dialect job 的内联 surefire 判据
+抽成 `check-surefire-ran.sh`、并改了头注 —— 故本会话**不写** `ci.yml`。只读复核其 diff：YAML 可解析
+（12 个 job）、每类独立库与过滤器与本机实跑所证明的一致、surefire 守卫与原内联版等价。向其提了一处发现：
+头注第 11 条写「the only job that starts the runtime」不成立 —— conformance 两条腿的 runtime 模块
+`@SpringBootTest` 同样在进程内启动 `KeelBase4JApplication`；准确说法是「在独立进程里启动它」（两个子 JVM）。
+该改动推送后的首轮 CI 仍属未验证项。
 
 **未覆盖**：只统计三个环境条件族。`demo-golden-path.sh` 与 `demo-pm-reference.sh` 不计 —— 它们按决定不在
 门禁内，不是「本次跳过」。`HOST_ENV=1` 但缺宿主检出仍判 FAIL（显式要求的比对跑不了是失败，不是「未验」）。
