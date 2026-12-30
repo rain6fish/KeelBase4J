@@ -154,3 +154,22 @@ PostgreSQL 的运行时类（`ClaimReleaseConcurrencyTest`、`ClaimReleaseCrossR
 - 本批改动：`.github/workflows/ci.yml` · `scripts/check-surefire-ran.sh`（新）·
   `docs/verification-and-skipped-tests.md`（新）· `README.md` · `README.zh-CN.md` ·
   `handoff/b1-decision-20261230.md`（新）· 本文件。
+
+### Cross-session (2026-12-30)
+
+Two sibling sessions touched this checkout while this batch was in flight. One (`7bb8d23`) ran the same
+two classes on its own `postgres:17` container (host port 55432) and committed the result to
+`handoff/d30-gate-skip-and-anchor-judgment-20261230.md` — an independent second run, same outcome.
+The other (`5da9200`) reviewed this batch's in-flight `ci.yml` diff read-only and raised one finding:
+header claim 11 said "the only job that starts the runtime", which the conformance legs' runtime-module
+`@SpringBootTest`s already do in-process. **Fixed before the commit** — the claim now says "the only job
+whose tests start the application **as a server**", which is what the two child JVMs do and what the
+in-process contexts do not.
+
+### 跨会话（2026-12-30）
+
+本批在途期间，同检出上另有两个兄弟会话动过手。一个（`7bb8d23`）用它自己的 `postgres:17` 容器（宿主端口
+55432）跑了同样两个类，并把结果提交进 `handoff/d30-gate-skip-and-anchor-judgment-20261230.md` —— 一次独立的
+第二跑，结论相同。另一个（`5da9200`）只读复核了本批在途的 `ci.yml` diff，提了一处：头注第 11 条写「唯一一个
+启动运行时的 job」，而 conformance 两条腿的 runtime 模块 `@SpringBootTest` 早已在进程内启动过它。**提交前已
+改**：现在写的是「唯一一个让测试把应用**当服务**启动的 job」，这正是两个子 JVM 做的事、而进程内上下文不做的。
