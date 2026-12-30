@@ -57,6 +57,27 @@ silently until now:
 Those nine skips are the evidence this item exists for: before the change the run said only `17 pass /
 0 fail` and nothing about them.
 
+### Why the nine skipped (follow-up, same day)
+
+All nine sit in three classes carrying the same class-level guard,
+`@EnabledIfEnvironmentVariable(named = "KEELBASE_PG_URL", matches = ".+")`. `KEELBASE_PG_URL` was unset in
+this run, so JUnit reports every method of each class as skipped — the counts match the method counts
+exactly:
+
+| Class | Skipped | Methods | What it needs PostgreSQL for |
+|---|---|---|---|
+| `cn.com.keelbase.coretest.PostgresMigrationTest` | 1 | 1 | applies `postgresql/V*.sql` to a real PG and validates the entities against it |
+| `cn.com.keelbase.coretest.ReadFaceTenantIsolationTest` | 7 | 7 | two-tenant read-face isolation over real roles and SQL |
+| `cn.com.keelbase.runtime.ClaimReleaseCrossProcessTest` | 1 | 1 | two child JVMs sharing one PG; an in-memory H2 cannot be shared across processes |
+
+CI covers only the first: the `postgres-dialect` job supplies `KEELBASE_PG_URL` (`.github/workflows/ci.yml:290`)
+and filters the run to `-Dtest=PostgresMigrationTest` (`:326-329`). The other two classes are skipped in
+every CI job — the conformance legs carry no `KEELBASE_PG_URL`, and no other workflow or script supplies
+one (checked across `.github/`, `scripts/`). The job's own comment at `:249` cites the runtime module's
+guarded tests as a reason not to share the database, but no job was added for them, so those 8 assertions
+run nowhere unless a person exports the variable and runs them by hand. This is a pre-existing coverage
+gap that the new summary makes visible; this task did not change it.
+
 ### Not covered
 
 - The three environment-gated families are the ones counted. `demo-golden-path.sh` and
@@ -145,6 +166,19 @@ implemented on 2026-12-30 — and the other seven waiting on named triggers. The
 `测试：Tests run 613 / Skipped 9 —— 跳过 ≠ 验过。`，并点名三个此前静默跳过的类：
 `PostgresMigrationTest` 1 条、`ReadFaceTenantIsolationTest` 7 条、`ClaimReleaseCrossProcessTest` 1 条。
 这 9 条正是本条存在的理由：改动前这次运行只说「17 pass / 0 fail」，对它们一字未提。
+
+**这 9 条为什么跳过（同日跟进）**：它们全在三个类里，带同一个类级守卫
+`@EnabledIfEnvironmentVariable(named = "KEELBASE_PG_URL", matches = ".+")`。本次运行 `KEELBASE_PG_URL`
+未设，于是 JUnit 把每个类的每个方法都报成 skipped —— 计数与方法数逐一吻合：
+`PostgresMigrationTest` 1/1（把 `postgresql/V*.sql` 应用到真 PG 并让实体校验 schema）、
+`ReadFaceTenantIsolationTest` 7/7（两租户读面隔离，靠真角色与 SQL）、
+`ClaimReleaseCrossProcessTest` 1/1（两个子 JVM 共用一个 PG；内存 H2 无法跨进程共享）。
+
+CI 只覆盖第一个：`postgres-dialect` job 提供 `KEELBASE_PG_URL`（`ci.yml:290`）并把运行过滤为
+`-Dtest=PostgresMigrationTest`（`:326-329`）。另外两类在**每个** CI job 里都被跳过 —— conformance 两条腿
+没有 `KEELBASE_PG_URL`，其它工作流与脚本也没有提供（已在整个 `.github/`、`scripts/` 内核对）。job 注释
+`:249` 把 runtime 模块那批受守卫的测试当作「不共用数据库」的理由，但从没为它们加过 job，故这 8 条断言
+除非有人手工导出变量去跑，否则哪儿都不跑。这是新汇总照出来的**既有覆盖缺口**，本任务没有改动它。
 
 **未覆盖**：只统计三个环境条件族。`demo-golden-path.sh` 与 `demo-pm-reference.sh` 不计 —— 它们按决定不在
 门禁内，不是「本次跳过」。`HOST_ENV=1` 但缺宿主检出仍判 FAIL（显式要求的比对跑不了是失败，不是「未验」）。
