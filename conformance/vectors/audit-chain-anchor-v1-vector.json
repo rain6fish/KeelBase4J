@@ -1,0 +1,603 @@
+{
+  "vectorVersion": "v1",
+  "protocol": "audit-chain-anchor v1 — signed subset, rootDigest, SM2 verdict, tail comparison",
+  "license": "Apache-2.0",
+  "note": "Pins the anchor's signed bytes (recursive key sort), the digest derived from them, the SM2-with-SM3 verdict over the digest string, and the six tail-comparison statuses. Signing stays outside the contract (the deployer signs off-domain); the signature cases are recorded fixtures, and their verdicts are executed by a consumer that has a verifier. A host without a verifier answers not-checked, never valid. `payload` and `compare` cases run in this repository's runner; `record` and `signature` cases carry the verdict a consumer must reach, and the runner checks their structure and digest facts only.",
+  "noteZh": "钉住锚的入签字节（递归键排序）、由其派生的摘要、对摘要字符串的 SM2-with-SM3 结论，以及链尾对照的六个状态。签名不在契约内发生（部署方在域外签）；签名用例是录制好的夹具，结论由持有验证器的消费方执行。没有验证器的宿主答「未核」，绝不答「有效」。`payload` 与 `compare` 用例在本仓 runner 里跑；`record` 与 `signature` 用例携带消费方必须给出的结论，runner 只核结构与此相关摘要事实。",
+  "keyMaterial": {
+    "publicKey": "04272b29b016580bfefd511a912d1c20f4a17eda24c4569a368ad293c950add8e84abfe6b454f958ead115ef600cf60bb08d5c2d1d88a121b228900d4a3c5061cf",
+    "userId": "1234567812345678",
+    "encoding": "raw",
+    "note": "One throwaway test key, present only in this vector; there is no private key here — signing is the deployer's off-domain step.",
+    "noteZh": "一次性测试钥，只出现在本向量里；这里没有私钥 —— 签名是部署方的域外步骤。"
+  },
+  "requirements": {
+    "sm2": "an SM2-with-SM3 verifier over the UTF-8 bytes of the rootDigest string, with the stated userId (host openssl dgst -sm3 -verify -sigopt distid:<userId>, or a consumer's verifier)",
+    "absentVerifierVerdict": "not-checked",
+    "timeoutMs": 10000
+  },
+  "statuses": {
+    "ok": "The anchored tail is unchanged: the same hashed row count and the same last row.",
+    "empty": "The anchor saw no hashed row, and the chain still has none.",
+    "grew": "Rows were added after the anchor and the anchored last row is still intact; an empty anchor that later gained rows is growth too.",
+    "tail-missing": "The chain has fewer hashed rows than the anchor, or none.",
+    "last-row-changed": "The anchored last row is gone or carries another hash — a deleted tail followed by new writes lands here, not in grew.",
+    "tail-replaced": "The row count is unchanged but the last row is another one."
+  },
+  "statusesZh": {
+    "ok": "锚定的链尾原样还在：已入链行数与末行都没变。",
+    "empty": "锚定时该链没有已入链的行，现在仍然没有。",
+    "grew": "锚后新增了行，锚定末行仍在；锚定时为空、之后有行也属于增长。",
+    "tail-missing": "当前已入链的行数少于锚，或一行也没有。",
+    "last-row-changed": "锚点名的那一行不在了，或它的 hash 变了 —— 删掉锚定末行后再写新行落在这里，不是 grew。",
+    "tail-replaced": "行数没变，但末行换成了另一行。"
+  },
+  "cases": [
+    {
+      "id": "payload-both-tails",
+      "name": "两条链尾都在：可签名子集、入签字节与 rootDigest",
+      "comment": "Same values as the published sample; the digest must equal it byte for byte.",
+      "commentZh": "与已发布样例同一组数值；摘要必须与样例逐字节相等。",
+      "kind": "payload",
+      "machineCheck": "runner",
+      "input": {
+        "observedAt": "2026-11-08T00:05:00.000Z",
+        "chains": {
+          "aiAudit": {
+            "rows": 1234,
+            "lastId": 98765,
+            "lastHash": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "operationAudit": {
+            "rows": 567,
+            "lastId": 4321,
+            "lastHash": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+          }
+        }
+      },
+      "expect": {
+        "payload": {
+          "period": "daily",
+          "date": "2026-11-08",
+          "observedAt": "2026-11-08T00:05:00.000Z",
+          "chains": {
+            "aiAudit": {
+              "rows": 1234,
+              "lastId": 98765,
+              "lastHash": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+            },
+            "operationAudit": {
+              "rows": 567,
+              "lastId": 4321,
+              "lastHash": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+            }
+          }
+        },
+        "signedBytes": "{\"chains\":{\"aiAudit\":{\"lastHash\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"lastId\":98765,\"rows\":1234},\"operationAudit\":{\"lastHash\":\"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2\",\"lastId\":4321,\"rows\":567}},\"date\":\"2026-11-08\",\"observedAt\":\"2026-11-08T00:05:00.000Z\",\"period\":\"daily\"}",
+        "rootDigest": "270abc5a2a8f7ee73ef464ee4d7756e425aaa018703f63cd51d065b1c244e4e3"
+      }
+    },
+    {
+      "id": "payload-operation-null",
+      "name": "operationAudit 为 null：只有 AI 链入链时",
+      "comment": "The shape this runtime always produces: its operation audit log is not a hash chain.",
+      "commentZh": "本运行时永远产出的形状：它的操作审计日志不是哈希链。",
+      "kind": "payload",
+      "machineCheck": "runner",
+      "input": {
+        "observedAt": "2026-12-01T00:00:00.000Z",
+        "chains": {
+          "aiAudit": {
+            "rows": 3,
+            "lastId": 11,
+            "lastHash": "11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "operationAudit": null
+        }
+      },
+      "expect": {
+        "payload": {
+          "period": "daily",
+          "date": "2026-12-01",
+          "observedAt": "2026-12-01T00:00:00.000Z",
+          "chains": {
+            "aiAudit": {
+              "rows": 3,
+              "lastId": 11,
+              "lastHash": "11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+            },
+            "operationAudit": null
+          }
+        },
+        "signedBytes": "{\"chains\":{\"aiAudit\":{\"lastHash\":\"11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111\",\"lastId\":11,\"rows\":3},\"operationAudit\":null},\"date\":\"2026-12-01\",\"observedAt\":\"2026-12-01T00:00:00.000Z\",\"period\":\"daily\"}",
+        "rootDigest": "593a111803a025bc53ac35a13ac9f18a1e14526edf643a7dbe68f7de89c636f7"
+      }
+    },
+    {
+      "id": "payload-both-null",
+      "name": "两条链都没有已入链行：两半都是 null",
+      "comment": "null means \"no hashed row at observedAt\", never \"unknown\".",
+      "commentZh": "null 表示「该时刻该链没有已入链的行」，绝不是「未知」。",
+      "kind": "payload",
+      "machineCheck": "runner",
+      "input": {
+        "observedAt": "2026-12-02T00:00:00.000Z",
+        "chains": {
+          "aiAudit": null,
+          "operationAudit": null
+        }
+      },
+      "expect": {
+        "payload": {
+          "period": "daily",
+          "date": "2026-12-02",
+          "observedAt": "2026-12-02T00:00:00.000Z",
+          "chains": {
+            "aiAudit": null,
+            "operationAudit": null
+          }
+        },
+        "signedBytes": "{\"chains\":{\"aiAudit\":null,\"operationAudit\":null},\"date\":\"2026-12-02\",\"observedAt\":\"2026-12-02T00:00:00.000Z\",\"period\":\"daily\"}",
+        "rootDigest": "61762e64b84101e9c2be22406bdcf0508489bbd2686d870e3972bec9a66dce7c"
+      }
+    },
+    {
+      "id": "payload-key-order-insensitive",
+      "name": "文本键序不同：递归排序后字节与摘要不变",
+      "comment": "The input below is written in another key order on purpose; the canonical form is the recursive sort.",
+      "commentZh": "下面的输入有意换了键序；规范形态是递归排序的结果。",
+      "kind": "payload",
+      "machineCheck": "runner",
+      "input": {
+        "observedAt": "2026-11-08T00:05:00.000Z",
+        "chains": {
+          "operationAudit": {
+            "lastId": 4321,
+            "lastHash": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+            "rows": 567
+          },
+          "aiAudit": {
+            "lastHash": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "rows": 1234,
+            "lastId": 98765
+          }
+        }
+      },
+      "expect": {
+        "payload": {
+          "period": "daily",
+          "date": "2026-11-08",
+          "observedAt": "2026-11-08T00:05:00.000Z",
+          "chains": {
+            "operationAudit": {
+              "lastId": 4321,
+              "lastHash": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+              "rows": 567
+            },
+            "aiAudit": {
+              "lastHash": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "rows": 1234,
+              "lastId": 98765
+            }
+          }
+        },
+        "signedBytes": "{\"chains\":{\"aiAudit\":{\"lastHash\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\",\"lastId\":98765,\"rows\":1234},\"operationAudit\":{\"lastHash\":\"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2\",\"lastId\":4321,\"rows\":567}},\"date\":\"2026-11-08\",\"observedAt\":\"2026-11-08T00:05:00.000Z\",\"period\":\"daily\"}",
+        "rootDigest": "270abc5a2a8f7ee73ef464ee4d7756e425aaa018703f63cd51d065b1c244e4e3",
+        "sameAs": "payload-both-tails"
+      }
+    },
+    {
+      "id": "compare-ok",
+      "name": "链尾未变：ok",
+      "kind": "compare",
+      "machineCheck": "runner",
+      "input": {
+        "anchored": {
+          "rows": 3,
+          "lastId": 11,
+          "lastHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "current": {
+          "rows": 3,
+          "lastId": 11,
+          "lastHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "anchoredLastHashAtId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": {
+        "ok": true,
+        "status": "ok"
+      }
+    },
+    {
+      "id": "compare-grew",
+      "name": "锚后新增行：grew（锚定末行仍匹配）",
+      "kind": "compare",
+      "machineCheck": "runner",
+      "input": {
+        "anchored": {
+          "rows": 3,
+          "lastId": 11,
+          "lastHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "current": {
+          "rows": 5,
+          "lastId": 13,
+          "lastHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "anchoredLastHashAtId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": {
+        "ok": true,
+        "status": "grew"
+      }
+    },
+    {
+      "id": "compare-empty",
+      "name": "锚定时为空、现在仍为空：empty",
+      "kind": "compare",
+      "machineCheck": "runner",
+      "input": {
+        "anchored": null,
+        "current": null,
+        "anchoredLastHashAtId": null
+      },
+      "expect": {
+        "ok": true,
+        "status": "empty"
+      }
+    },
+    {
+      "id": "compare-grew-from-empty",
+      "name": "锚定时为空、现在有行：grew（不是尾部删除）",
+      "kind": "compare",
+      "machineCheck": "runner",
+      "input": {
+        "anchored": null,
+        "current": {
+          "rows": 2,
+          "lastId": 2,
+          "lastHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "anchoredLastHashAtId": null
+      },
+      "expect": {
+        "ok": true,
+        "status": "grew"
+      }
+    },
+    {
+      "id": "compare-tail-missing-zero",
+      "name": "锚定有行、当前一行也没有：tail-missing",
+      "kind": "compare",
+      "machineCheck": "runner",
+      "input": {
+        "anchored": {
+          "rows": 3,
+          "lastId": 11,
+          "lastHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "current": null,
+        "anchoredLastHashAtId": null
+      },
+      "expect": {
+        "ok": false,
+        "status": "tail-missing"
+      }
+    },
+    {
+      "id": "compare-tail-missing-fewer",
+      "name": "当前已入链行数少于锚：tail-missing",
+      "kind": "compare",
+      "machineCheck": "runner",
+      "input": {
+        "anchored": {
+          "rows": 3,
+          "lastId": 11,
+          "lastHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "current": {
+          "rows": 2,
+          "lastId": 10,
+          "lastHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "anchoredLastHashAtId": null
+      },
+      "expect": {
+        "ok": false,
+        "status": "tail-missing"
+      }
+    },
+    {
+      "id": "compare-last-row-changed-gone",
+      "name": "锚定末行在当前链中不存在：last-row-changed",
+      "kind": "compare",
+      "machineCheck": "runner",
+      "input": {
+        "anchored": {
+          "rows": 3,
+          "lastId": 11,
+          "lastHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "current": {
+          "rows": 3,
+          "lastId": 12,
+          "lastHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "anchoredLastHashAtId": null
+      },
+      "expect": {
+        "ok": false,
+        "status": "last-row-changed"
+      }
+    },
+    {
+      "id": "compare-last-row-changed-hash",
+      "name": "锚定末行还在但 hash 变了：last-row-changed",
+      "kind": "compare",
+      "machineCheck": "runner",
+      "input": {
+        "anchored": {
+          "rows": 3,
+          "lastId": 11,
+          "lastHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "current": {
+          "rows": 3,
+          "lastId": 11,
+          "lastHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "anchoredLastHashAtId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expect": {
+        "ok": false,
+        "status": "last-row-changed"
+      }
+    },
+    {
+      "id": "compare-tail-replaced",
+      "name": "行数相同、末行被换（锚定末行仍在）：tail-replaced",
+      "kind": "compare",
+      "machineCheck": "runner",
+      "input": {
+        "anchored": {
+          "rows": 3,
+          "lastId": 11,
+          "lastHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "current": {
+          "rows": 3,
+          "lastId": 12,
+          "lastHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "anchoredLastHashAtId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": {
+        "ok": false,
+        "status": "tail-replaced"
+      }
+    },
+    {
+      "id": "record-valid",
+      "name": "完整记录：摘要可由载荷复现，SM2 有效",
+      "kind": "record",
+      "machineCheck": "consumer",
+      "input": {
+        "record": {
+          "period": "daily",
+          "date": "2026-11-08",
+          "observedAt": "2026-11-08T00:05:00.000Z",
+          "chains": {
+            "aiAudit": {
+              "rows": 1234,
+              "lastId": 98765,
+              "lastHash": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+            },
+            "operationAudit": {
+              "rows": 567,
+              "lastId": 4321,
+              "lastHash": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+            }
+          },
+          "rootDigest": "270abc5a2a8f7ee73ef464ee4d7756e425aaa018703f63cd51d065b1c244e4e3",
+          "publishedAt": "2026-11-08T00:06:12.000Z",
+          "sm2": {
+            "alg": "SM2-with-SM3",
+            "encoding": "raw",
+            "userId": "1234567812345678",
+            "publicKey": "04272b29b016580bfefd511a912d1c20f4a17eda24c4569a368ad293c950add8e84abfe6b454f958ead115ef600cf60bb08d5c2d1d88a121b228900d4a3c5061cf",
+            "value": "fcebaa7ba5ad33dd85026a9cff7045ad697a73bbce28da06c152560598049b2e4c0b82d7e0881df8d2b20f4ca849240a4f0ed6153bbf7513e071bacf7de78cd7"
+          }
+        }
+      },
+      "expect": {
+        "digestMatches": true,
+        "verdict": "valid"
+      }
+    },
+    {
+      "id": "tampered-rootDigest",
+      "name": "改写 rootDigest：摘要与载荷不符，验签必失败",
+      "kind": "record",
+      "machineCheck": "consumer",
+      "input": {
+        "record": {
+          "period": "daily",
+          "date": "2026-11-08",
+          "observedAt": "2026-11-08T00:05:00.000Z",
+          "chains": {
+            "aiAudit": {
+              "rows": 1234,
+              "lastId": 98765,
+              "lastHash": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+            },
+            "operationAudit": {
+              "rows": 567,
+              "lastId": 4321,
+              "lastHash": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+            }
+          },
+          "rootDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+          "publishedAt": "2026-11-08T00:06:12.000Z",
+          "sm2": {
+            "alg": "SM2-with-SM3",
+            "encoding": "raw",
+            "userId": "1234567812345678",
+            "publicKey": "04272b29b016580bfefd511a912d1c20f4a17eda24c4569a368ad293c950add8e84abfe6b454f958ead115ef600cf60bb08d5c2d1d88a121b228900d4a3c5061cf",
+            "value": "fcebaa7ba5ad33dd85026a9cff7045ad697a73bbce28da06c152560598049b2e4c0b82d7e0881df8d2b20f4ca849240a4f0ed6153bbf7513e071bacf7de78cd7"
+          }
+        }
+      },
+      "expect": {
+        "digestMatches": false,
+        "verdict": "invalid"
+      }
+    },
+    {
+      "id": "tampered-observedAt",
+      "name": "挪动 observedAt（date 不变）：重算摘要不等于记录值",
+      "kind": "record",
+      "machineCheck": "consumer",
+      "input": {
+        "record": {
+          "period": "daily",
+          "date": "2026-11-08",
+          "observedAt": "2026-11-08T00:06:00.000Z",
+          "chains": {
+            "aiAudit": {
+              "rows": 1234,
+              "lastId": 98765,
+              "lastHash": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+            },
+            "operationAudit": {
+              "rows": 567,
+              "lastId": 4321,
+              "lastHash": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+            }
+          },
+          "rootDigest": "270abc5a2a8f7ee73ef464ee4d7756e425aaa018703f63cd51d065b1c244e4e3",
+          "publishedAt": "2026-11-08T00:06:12.000Z",
+          "sm2": {
+            "alg": "SM2-with-SM3",
+            "encoding": "raw",
+            "userId": "1234567812345678",
+            "publicKey": "04272b29b016580bfefd511a912d1c20f4a17eda24c4569a368ad293c950add8e84abfe6b454f958ead115ef600cf60bb08d5c2d1d88a121b228900d4a3c5061cf",
+            "value": "fcebaa7ba5ad33dd85026a9cff7045ad697a73bbce28da06c152560598049b2e4c0b82d7e0881df8d2b20f4ca849240a4f0ed6153bbf7513e071bacf7de78cd7"
+          }
+        }
+      },
+      "expect": {
+        "digestMatches": false,
+        "verdict": "invalid"
+      }
+    },
+    {
+      "id": "missing-sm2",
+      "name": "缺 sm2：schema 拒绝；验证器答未核，绝不答有效",
+      "kind": "record",
+      "machineCheck": "consumer",
+      "input": {
+        "record": {
+          "period": "daily",
+          "date": "2026-11-08",
+          "observedAt": "2026-11-08T00:05:00.000Z",
+          "chains": {
+            "aiAudit": {
+              "rows": 1234,
+              "lastId": 98765,
+              "lastHash": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+            },
+            "operationAudit": {
+              "rows": 567,
+              "lastId": 4321,
+              "lastHash": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+            }
+          },
+          "rootDigest": "270abc5a2a8f7ee73ef464ee4d7756e425aaa018703f63cd51d065b1c244e4e3",
+          "publishedAt": "2026-11-08T00:06:12.000Z"
+        }
+      },
+      "expect": {
+        "schemaReject": true,
+        "digestMatches": true,
+        "verdict": "not-checked"
+      }
+    },
+    {
+      "id": "sig-wrong-value",
+      "name": "签名值被改：invalid",
+      "kind": "signature",
+      "machineCheck": "consumer",
+      "input": {
+        "rootDigest": "270abc5a2a8f7ee73ef464ee4d7756e425aaa018703f63cd51d065b1c244e4e3",
+        "sm2": {
+          "alg": "SM2-with-SM3",
+          "encoding": "raw",
+          "userId": "1234567812345678",
+          "publicKey": "04272b29b016580bfefd511a912d1c20f4a17eda24c4569a368ad293c950add8e84abfe6b454f958ead115ef600cf60bb08d5c2d1d88a121b228900d4a3c5061cf",
+          "value": "fcebaa7ba5ad33dd85026a9cff7045ad697a73bbce28da06c152560598049b2e4c0b82d7e0881df8d2b20f4ca849240a4f0ed6153bbf7513e071bacf7de78cd8"
+        }
+      },
+      "expect": {
+        "verdict": "invalid"
+      }
+    },
+    {
+      "id": "sig-publickey-swapped",
+      "name": "包内公钥被换：invalid（签名不覆盖该字段）",
+      "kind": "signature",
+      "machineCheck": "consumer",
+      "input": {
+        "rootDigest": "270abc5a2a8f7ee73ef464ee4d7756e425aaa018703f63cd51d065b1c244e4e3",
+        "sm2": {
+          "alg": "SM2-with-SM3",
+          "encoding": "raw",
+          "userId": "1234567812345678",
+          "publicKey": "04ababababababababababababababababababababababababababababababababcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "value": "fcebaa7ba5ad33dd85026a9cff7045ad697a73bbce28da06c152560598049b2e4c0b82d7e0881df8d2b20f4ca849240a4f0ed6153bbf7513e071bacf7de78cd7"
+        }
+      },
+      "expect": {
+        "verdict": "invalid"
+      }
+    },
+    {
+      "id": "sig-wrong-userid",
+      "name": "userId 不符：invalid（同一签名换 distid 即验不过）",
+      "kind": "signature",
+      "machineCheck": "consumer",
+      "input": {
+        "rootDigest": "270abc5a2a8f7ee73ef464ee4d7756e425aaa018703f63cd51d065b1c244e4e3",
+        "sm2": {
+          "alg": "SM2-with-SM3",
+          "encoding": "raw",
+          "userId": "0000000000000000",
+          "publicKey": "04272b29b016580bfefd511a912d1c20f4a17eda24c4569a368ad293c950add8e84abfe6b454f958ead115ef600cf60bb08d5c2d1d88a121b228900d4a3c5061cf",
+          "value": "fcebaa7ba5ad33dd85026a9cff7045ad697a73bbce28da06c152560598049b2e4c0b82d7e0881df8d2b20f4ca849240a4f0ed6153bbf7513e071bacf7de78cd7"
+        }
+      },
+      "expect": {
+        "verdict": "invalid"
+      }
+    },
+    {
+      "id": "absent-verifier",
+      "name": "宿主没有验证器：not-checked，绝不判通过",
+      "kind": "absence",
+      "machineCheck": "environment",
+      "input": {
+        "rootDigest": "270abc5a2a8f7ee73ef464ee4d7756e425aaa018703f63cd51d065b1c244e4e3",
+        "sm2": {
+          "alg": "SM2-with-SM3",
+          "encoding": "raw",
+          "userId": "1234567812345678",
+          "publicKey": "04272b29b016580bfefd511a912d1c20f4a17eda24c4569a368ad293c950add8e84abfe6b454f958ead115ef600cf60bb08d5c2d1d88a121b228900d4a3c5061cf",
+          "value": "fcebaa7ba5ad33dd85026a9cff7045ad697a73bbce28da06c152560598049b2e4c0b82d7e0881df8d2b20f4ca849240a4f0ed6153bbf7513e071bacf7de78cd7"
+        }
+      },
+      "expect": {
+        "verdict": "not-checked"
+      }
+    }
+  ]
+}

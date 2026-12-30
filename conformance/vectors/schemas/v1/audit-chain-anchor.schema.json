@@ -86,7 +86,7 @@
       }
     },
     "rootDigest": {
-      "description": "Digest over the claim itself: `sha256(canonicalJSON({period, date, observedAt, chains}))`, so a third party can recompute it and the SM2 signature covers the observed moment and both tails. / 对声称本身的摘要：`sha256(canonicalJSON({period, date, observedAt, chains}))`，第三方可复现，且 SM2 签名覆盖观测时刻与两条链尾。",
+      "description": "Digest over the claim itself: `sha256(JSON.stringify(sortKeys({period, date, observedAt, chains})))` — the recursive key sort that keeps every key, not this contract's top-level-whitelist `canonicalJSON` — so a third party can recompute it and the SM2 signature covers the observed moment and both tails. / 对声称本身的摘要：`sha256(JSON.stringify(sortKeys({period, date, observedAt, chains})))` —— 递归键排序、保留每一个键，**不是**本契约那个顶层白名单形态的 `canonicalJSON` —— 第三方可复现，且 SM2 签名覆盖观测时刻与两条链尾。",
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },
