@@ -162,14 +162,23 @@ two classes on its own `postgres:17` container (host port 55432) and committed t
 `handoff/d30-gate-skip-and-anchor-judgment-20261230.md` — an independent second run, same outcome.
 The other (`5da9200`) reviewed this batch's in-flight `ci.yml` diff read-only and raised one finding:
 header claim 11 said "the only job that starts the runtime", which the conformance legs' runtime-module
-`@SpringBootTest`s already do in-process. **Fixed before the commit** — the claim now says "the only job
-whose tests start the application **as a server**", which is what the two child JVMs do and what the
-in-process contexts do not.
+`@SpringBootTest`s already do in-process. A first reword to "the only job whose tests start the
+application as a server" was **also wrong** — those tests use `webEnvironment = RANDOM_PORT` and call
+the endpoints with `TestRestTemplate` (`AppContractTest`, `AuditLogReadTest`, …), so they do serve
+HTTP. The claim is now **"the only job whose tests run the application in separate OS processes"**,
+which is what the two child JVMs do and no other job does. The same review surfaced a pre-existing
+error this batch had carried over: `README.md`'s "No job starts the runtime application, serves HTTP
+from it" was false for the same reason, and is now stated accurately — the tests do boot it and serve
+HTTP in-process; what no job does is run it as a deployment.
 
 ### 跨会话（2026-12-30）
 
 本批在途期间，同检出上另有两个兄弟会话动过手。一个（`7bb8d23`）用它自己的 `postgres:17` 容器（宿主端口
 55432）跑了同样两个类，并把结果提交进 `handoff/d30-gate-skip-and-anchor-judgment-20261230.md` —— 一次独立的
 第二跑，结论相同。另一个（`5da9200`）只读复核了本批在途的 `ci.yml` diff，提了一处：头注第 11 条写「唯一一个
-启动运行时的 job」，而 conformance 两条腿的 runtime 模块 `@SpringBootTest` 早已在进程内启动过它。**提交前已
-改**：现在写的是「唯一一个让测试把应用**当服务**启动的 job」，这正是两个子 JVM 做的事、而进程内上下文不做的。
+启动运行时的 job」，而 conformance 两条腿的 runtime 模块 `@SpringBootTest` 早已在进程内启动过它。先改成「唯一一个
+让测试把应用**当服务**启动的 job」**同样不成立** —— 那些测试用 `webEnvironment = RANDOM_PORT`、并用
+`TestRestTemplate` 调端点（`AppContractTest`、`AuditLogReadTest` 等），确实在对外提供 HTTP。现在的说法是
+「唯一一个让测试在**独立操作系统进程**里跑应用的 job」—— 这正是两个子 JVM 做的、别的 job 都不做的。这轮复核还照出
+本批沿用的一处旧错：`README.md` 原本的「没有作业启动运行时应用、从它对外提供 HTTP」按同一理由就不成立，现已改为
+准确表述 —— 测试确实会在进程内把它起起来并发 HTTP；没有作业做的是把它**当部署**跑。

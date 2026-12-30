@@ -199,9 +199,11 @@ dependencies. The external service any job starts is a PostgreSQL 17 container, 
 two other guarded classes — one of them boots the runtime in two child JVMs that share one database
 and calls the release service directly.
 
-No job serves HTTP from the runtime, attaches a real model or identity provider, or deploys a
-generated app; `postgres-guarded` starts it twice, but only to call one service from two processes.
-Those paths are covered, when they are covered, by the human-run demos in the table above — and the
+The runtime's own tests do boot it on a random port and call its endpoints through a test client, but
+no job runs it as a deployment: nothing outlives the test JVM, no real model or identity provider is
+attached, and no generated app is deployed. `postgres-guarded` goes one step further and runs it in
+two separate OS processes, though those calls are direct rather than over HTTP. Those paths are
+covered, when they are covered, by the human-run demos in the table above — and the
 demos that need a model key stay out of CI on purpose. Two consequences worth stating plainly: a
 green badge never means a runtime behaviour was verified on a real stack, and a job only measures
 what its own assertions name — a test that skips itself leaves the build green, which is why

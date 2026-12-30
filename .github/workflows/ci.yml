@@ -54,16 +54,17 @@
 #      `ClaimReleaseCrossProcessTest` (two processes releasing one hold, the shape of a second
 #      deployment instance). `postgres-dialect` supplies the variable but runs one class, so these two
 #      ran in no job at all and their skips left the build green. This is the only job whose tests
-#      start the application as a server: two child JVMs boot it on a random port against one
-#      PostgreSQL and call the release service directly, so what it proves is database arbitration
-#      across a process boundary, not an HTTP deployment.
+#      run the application in separate OS processes: two child JVMs boot it against one PostgreSQL
+#      and call the release service directly, so what it proves is database arbitration across a
+#      process boundary, not an HTTP deployment.
 #
 # What green does not mean. This workflow proves the build and its gates; it does not prove runtime
-# behaviour on a real stack. No job serves HTTP from the runtime, attaches a real model or identity
-# provider, or deploys a generated app. `postgres-dialect` applies and validates migrations rather
-# than booting the runtime, and `postgres-guarded` boots it only inside two child JVMs that call one
-# service directly — neither exercises a deployment. The
-# model-bearing demos need a key and are human-run by design. A real-stack leg would need a runner
+# behaviour on a real stack. The runtime's own tests boot it on a random port and call its endpoints
+# through a test client, but no job runs it as a deployment: nothing outlives the test JVM, no real
+# model or identity provider is attached, and no generated app is deployed. `postgres-dialect`
+# applies and validates migrations, and `postgres-guarded` is the only job that runs the application
+# in separate OS processes — the two child JVMs — and even there the calls are direct, not over HTTP.
+# The model-bearing demos need a key and are human-run by design. A real-stack leg would need a runner
 # that outlives one job (or a compose stack per run), a seeded database, the generated app listening
 # on a port, and criteria over observed runtime facts — a write held until a human approves, one
 # confirmation executed exactly once, the audit chain verifying over rows written through HTTP, and a
@@ -113,13 +114,14 @@
 #  11. postgres-guarded —— 其余两个由 `KEELBASE_PG_URL` 把守的类也真的跑起来，而不是被跳过：
 #      `ReadFaceTenantIsolationTest`（每条读面对每类读者返回什么）与 `ClaimReleaseCrossProcessTest`
 #      （两个进程释放同一份占位，也就是第二个部署实例的形状）。`postgres-dialect` 提供了变量却只跑一个类，
-#      于是这两个在任何 job 里都没跑过，而它们的跳过让构建保持绿色。这是唯一一个让测试把应用当服务启动的 job：
-#      两个子 JVM 在随机端口上把它起起来、对着同一个 PostgreSQL、直接调用释放服务，故它证明的是数据库仲裁跨过
+#      于是这两个在任何 job 里都没跑过，而它们的跳过让构建保持绿色。这是唯一一个让测试在**独立操作系统进程**里
+#      跑应用的 job：两个子 JVM 对着同一个 PostgreSQL 把它起起来、直接调用释放服务，故它证明的是数据库仲裁跨过
 #      进程边界，不是一次 HTTP 部署。
 #
-# 绿灯不意味着什么。这个工作流证明的是构建与门禁；它不证明运行时在真栈上的行为。没有作业从运行时对外提供
-# HTTP、接上真模型或真身份提供方，也没有作业部署一套生成物 —— `postgres-dialect` 应用并校验的是迁移，不是把
-# 运行时跑起来；`postgres-guarded` 只会在两个子 JVM 里把它起起来、直接调用一个服务，两者都不是一次部署。
+# 绿灯不意味着什么。这个工作流证明的是构建与门禁；它不证明运行时在真栈上的行为。运行时自己的测试确实会在随机
+# 端口上把它起起来、经测试客户端调用它的端点，但没有作业把它当部署来跑：没有东西活得比测试 JVM 更久，不接真模型
+# 或真身份提供方，也不部署生成物。`postgres-dialect` 应用并校验的是迁移；`postgres-guarded` 是唯一一个让测试在
+# 独立操作系统进程里跑应用的 job —— 那两个子 JVM —— 而那里的调用仍是直接的、不经 HTTP。
 # 需要模型 key 的 demo 有意留给人跑。一条真栈腿需要
 # 一个活得比单次作业更久的 runner（或每次跑一套 compose 栈）、一个已播种的数据库、一套监听端口的生成物，
 # 以及落在观察到的运行时事实上的判据 —— 写操作在人工批准前被扣住、一个确认令牌恰好执行一次、审计链在经
