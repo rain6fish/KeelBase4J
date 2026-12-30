@@ -63,14 +63,17 @@ the runtime is embedded in a host that owns the business write, that write and i
 written in one transaction, so a crash between them leaves an executed write unaudited.
 
 **Chain-tail anchors are in the same position, for a different reason.** Contract `v1.22.0`'s
-`audit-chain-anchor` is vendored here and neither signed nor verified: only the AI audit chain is
-hash-chained in this runtime, so the record's `operationAudit` half could only ever be `null`, and
-neither JDK this line builds on carries SM2/SM3. Since 2026-11-20 the runtime supplies the read-only
-halves — `ChainAnchorService` reads the chained tail and compares it against a tail read elsewhere
-(`ok` / `grew` / `tail-missing` / `last-row-changed` / `tail-replaced`), and
+`audit-chain-anchor` is vendored here and is neither signed nor published by this runtime: only the AI
+audit chain is hash-chained in this runtime, so the record's `operationAudit` half could only ever be
+`null`, and neither JDK this line builds on carries SM2/SM3. Since 2026-11-20 the runtime supplies the
+read-only halves — `ChainAnchorService` reads the chained tail and compares it against a tail read
+elsewhere (`ok` / `grew` / `tail-missing` / `last-row-changed` / `tail-replaced`), and
 `-Dkeelbase.anchor.command=payload` prints the **signable subset** of the record — five keys
 (`period`, `date`, `observedAt`, `chains`, `rootDigest`) — so a producer of your own is only needed
-for the signature itself and for publication. Signing is not the only step the schema still asks of
+for the signature itself and for publication. Since 2026-12-30 it also verifies a published record
+**offline**: `-Dkeelbase.anchor.verify=<path>` with `-Dkeelbase.anchor.public-key=<hex>` recomputes
+the digest and checks the SM2 signature under your key, answering `not-checked` when either the key or
+`openssl` is missing. Signing is not the only step the schema still asks of
 you: an `audit-chain-anchor` also **requires `publishedAt`**, the moment you published it, which sits
 outside the signature, and `sm2`; both are added when you publish, per the vendored schema. The
 payload carries no field that could hold this warning (the schema forbids extra keys), so the warning
@@ -166,12 +169,14 @@ coverage is not a completed delivery.
 随这类证据包给出的覆盖声明还必须带上另一件事（`D28 ④`）：当运行时被嵌入一个**自己持有业务写**的宿主时，
 那次写与它的审计行**不在同一个事务里**写，两者之间崩溃会留下一条**已执行、未审计**的写。
 
-**链尾锚处在同一位置，理由不同。** 契约 `v1.22.0` 的 `audit-chain-anchor` 随仓 vendor，这里既不签名也不
-验签：本运行时只有 AI 审计链是一条哈希链，故该记录的 `operationAudit` 一半只能永远是 `null`；而本线构建所用的
+**链尾锚处在同一位置，理由不同。** 契约 `v1.22.0` 的 `audit-chain-anchor` 随仓 vendor，本运行时不签名、
+也不发布：本运行时只有 AI 审计链是一条哈希链，故该记录的 `operationAudit` 一半只能永远是 `null`；而本线构建所用的
 两个 JDK 都不带 SM2/SM3。自 2026-11-20 起，运行时提供只读的那两半 —— `ChainAnchorService` 读已入链的链尾、
 并把它与一份从别处读来的链尾对照（`ok` / `grew` / `tail-missing` / `last-row-changed` / `tail-replaced`），
 `-Dkeelbase.anchor.command=payload` 打印记录的**可签名子集** —— 五个键（`period`、`date`、
-`observedAt`、`chains`、`rootDigest`）—— 故自备产出方只剩签名与发布。要签名**不是** schema 对你要求的
+`observedAt`、`chains`、`rootDigest`）—— 故自备产出方只剩签名与发布。自 2026-12-30 起，它还能**离线校验**
+一份已发布记录：`-Dkeelbase.anchor.verify=<path>` 配 `-Dkeelbase.anchor.public-key=<hex>` 重算摘要、并用你
+给的公钥复核 SM2 签名；缺公钥或缺 `openssl` 时答 `not-checked`。要签名**不是** schema 对你要求的
 全部：一条 `audit-chain-anchor` 还**要求 `publishedAt`**（你发布它的时刻，位于签名之外）与 `sm2`，两者都在
 发布时按 vendor 的 schema 补上。载荷里没有任何字段能放这句告诫（schema 不许多余键），故告诫**带外**传递 ——
 在 stderr 与本文件里 —— 只读 stdout 的消费方收不到它。另两条命令是

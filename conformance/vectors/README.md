@@ -53,16 +53,20 @@ the current file count, which is why this line does not carry one).
 ## What this snapshot does not cover
 
 The snapshot vendors the contract's records, not an implementation of every member.
-`audit-chain-anchor` (v1.22.0) has no producer and no verifier in this repository: the operation audit
-log is not a hash chain, and SM2/SM3 are unavailable in the JDK, so nothing here produces or verifies
-a daily anchor. The vendored schema describes the member; it does not assert that this runtime
-implements it.
+`audit-chain-anchor` (v1.22.0) has no producer in this repository: the operation audit log is not a
+hash chain, and SM2/SM3 are unavailable in the JDK, so nothing here produces or publishes a daily
+anchor. Since v0.1.28 the runtime does verify a published record **offline** — the anchor CLI
+(`-Dkeelbase.anchor.verify=<path>`) recomputes the record's digest and checks its SM2 signature with
+the verifier's own key, answering `not-checked` without a trusted key or `openssl`. The vendored
+schema describes the member; it does not assert that this runtime produces it.
 
 ## 本快照不覆盖什么
 
-快照只引入契约的记录，不引入每个成员的实现。`audit-chain-anchor`（v1.22.0）在本仓没有产出方、也没有
-校验方：操作审计日志不是哈希链，JDK 内也没有 SM2/SM3，故这里没有任何东西产出或校验每日锚。引入的
-schema 描述的是这个成员，并不表示本运行时实现了它。
+快照只引入契约的记录，不引入每个成员的实现。`audit-chain-anchor`（v1.22.0）在本仓没有产出方：操作审计
+日志不是哈希链，JDK 内也没有 SM2/SM3，故这里没有任何东西产出或发布每日锚。自 v0.1.28 起，运行时可以
+**离线校验**一份已发布的记录 —— 锚 CLI（`-Dkeelbase.anchor.verify=<path>`）重算记录的摘要，并用验证方
+自持的公钥复核 SM2 签名；没有信任公钥或 `openssl` 时答 `not-checked`。引入的 schema 描述的是这个成员，
+并不表示本运行时产出它。
 
 ## The two sources
 

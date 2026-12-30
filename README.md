@@ -386,7 +386,7 @@ language and still be the *same* protocol, rather than a similar-looking one:
 
 ## Contract coverage
 
-The snapshot under `conformance/vectors/` corresponds to contract **v1.31.0** — the tag both the CI
+The snapshot under `conformance/vectors/` corresponds to contract **v1.32.0** — the tag both the CI
 and the release workflows check out, and the value every jar's manifest names. **Answering for that
 version is not the same as implementing every member of it.** Each position outside the answer is a
 declared one, not an unfinished one:
@@ -404,27 +404,36 @@ declared one, not an unfinished one:
 
 The **complete** list of objects this runtime does not expose is the "Not served" table in
 [docs/wire-object-endpoints.md](docs/wire-object-endpoints.md); this section names the ones a reader
-of "answers v1.31.0" is most likely to assume are here.
+of "answers v1.32.0" is most likely to assume are here.
 
 The first of those needs the longest statement. `audit-chain-anchor` is the daily chain anchor: this
-runtime neither signs nor verifies an anchor, and there is no route (the contract defines the
-record and its semantics, not an endpoint). Since 2026-11-20 it does supply the two halves that need
-neither a signing key nor SM2: `ChainAnchorService` reads the AI chain's chained tail (`rows` /
-`lastId` / `lastHash`), compares it against a tail read elsewhere (`ok` / `grew` / `tail-missing` /
+runtime does not sign or publish one, and there is no route (the contract defines the record and its
+semantics, not an endpoint). Since 2026-11-20 it does supply the two halves that need neither a
+signing key nor SM2: `ChainAnchorService` reads the AI chain's chained tail (`rows` / `lastId` /
+`lastHash`), compares it against a tail read elsewhere (`ok` / `grew` / `tail-missing` /
 `last-row-changed` / `tail-replaced`), and `-Dkeelbase.anchor.command=payload` prints the record's
 **signable subset** — five keys, with `publishedAt` and `sm2` to be added at publication per the
 schema — for a deployer to sign and publish. An unsigned payload is not the wire object and is not
 evidence.
+
+Since 2026-12-30 it also verifies a published record **offline**:
+`-Dkeelbase.anchor.verify=<path>` recomputes the record's `rootDigest` from its own payload and checks
+the SM2 signature against the key the verifier holds (`-Dkeelbase.anchor.public-key=<hex>`), never the
+key embedded in the record — that one sits outside the signature and can be swapped with it. Without
+a trusted key, without `openssl`, or without an `sm2` block the verdict is `not-checked`, never a pass.
+This is a CLI step, not a route, and it does not publish anything.
 
 Two facts decide the shape of that gap. First, the operation audit log in this repository is **not a
 hash chain**: `operation_audit_logs` carries no `hash`/`prevHash` columns and rows are written
 directly, so an anchor over that chain has nothing to anchor; only the AI audit chain is a real hash
 chain. Second, SM2/SM3 are **not available in the JDK** — on Temurin 17 and 25 every `SM3`/`SM2`
 algorithm lookup fails with `NoSuchAlgorithmException` — so any SM2 signing or verification has to use
-an external tool or BouncyCastle, and the specification requires the private key to stay outside the
-container that serves requests. Until a signed anchor is published from outside the trust domain and
-compared, `packageHasExternalAnchor` stays `false`, the `chain-tail-deletion` gap stays applicable,
-and this runtime is a consumer of the protocol rather than an implementation of the anchor member.
+an external tool (the verifier here shells out to the host `openssl`) or BouncyCastle, and the
+specification requires the private key to stay outside the container that serves requests. Until a
+signed anchor is published from outside the trust domain and compared, `packageHasExternalAnchor` stays
+`false`, the `chain-tail-deletion` gap stays applicable, and this runtime is a consumer of the protocol
+rather than an implementation of the anchor member. Verification is not publication: the CLI can say a
+record was signed, and only a deployer publishing outside the domain clears the gap.
 
 **`claim_settle` is accepted as a word, not produced as a row.** Contract v1.25.0's `audit-payload`
 v5 adds `claim_settle`, so a settle decision and its refusal can be recorded under their own action
@@ -450,7 +459,7 @@ or keep the destination identity in the tool name.
 
 ## 契约覆盖
 
-`conformance/vectors/` 下的快照对应契约 **v1.31.0** —— CI 与发布两条工作流都检出的那个 tag，也是每个 jar
+`conformance/vectors/` 下的快照对应契约 **v1.32.0** —— CI 与发布两条工作流都检出的那个 tag，也是每个 jar
 清单在构建时写下的值。**应答这个版本，不等于把它的每个成员都实现了。** 落在应答之外的每一项都是**声明**，
 不是没做完：
 
@@ -464,7 +473,7 @@ or keep the destination identity in the tool name.
   （一个失败语义码）—— 前者被接纳、后者被声明，都不产出；两段边界各自的形状，下面写了。
 
 本运行时**不**暴露的对象，**完整**清单在 [docs/wire-object-endpoints.md](docs/wire-object-endpoints.md)
-的「Not served」表；本节只点出读「应答 v1.31.0」的人最容易默认为「这里有」的那几项。
+的「Not served」表；本节只点出读「应答 v1.32.0」的人最容易默认为「这里有」的那几项。
 
 第一项要写的最多。`audit-chain-anchor` 即每日链锚：本运行时既不签名也不验签，也没有路由（契约定义的是
 记录与语义，不是端点）。自 2026-11-20 起，它提供不需要签名密钥、也不需要 SM2 的那两半：

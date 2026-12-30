@@ -14,6 +14,17 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 **English**
 
+### Added
+
+- **A published chain-tail anchor can now be verified offline.** `-Dkeelbase.anchor.verify=<path>`
+  reads an `audit-chain-anchor` record, recomputes its `rootDigest` from the record's own payload, and
+  checks the SM2-with-SM3 signature against the verifier's trusted key
+  (`-Dkeelbase.anchor.public-key=<hex>`) — never the key embedded in the record, which sits outside
+  the signature. The verdict is `valid` (exit 0), `invalid` (1), or `not-checked` (2) when the trusted
+  key, `openssl`, or the `sm2` block is missing; the command does not sign, publish, compare the chain,
+  or add a route. The contract vector's `payload` and `compare` cases are replayed by `AnchorVectorTest`;
+  the new `AnchorVerifyVectorTest` replays its `record` and `signature` verdicts through this CLI.
+
 ### Changed
 
 - **The development line opens at `0.1.28-SNAPSHOT` after v0.1.27.** The tag was cut on 2026-12-29 at
@@ -23,6 +34,16 @@ Each version is written in two blocks — English first, then Chinese — marked
   now read `0.1.28-SNAPSHOT`.
 
 **中文**
+
+### 新增
+
+- **已发布的链尾锚现在可以离线校验。** `-Dkeelbase.anchor.verify=<path>` 读入一条
+  `audit-chain-anchor` 记录，从记录自身的载荷重算 `rootDigest`，并用验证方自持的公钥
+  （`-Dkeelbase.anchor.public-key=<hex>`）复核 SM2-with-SM3 签名 —— 绝不用记录内嵌的那把（它在签名
+  之外、可与签名一起被换）。结论为 `valid`（退出 0）、`invalid`（1）；缺信任公钥、`openssl` 或
+  `sm2` 段时为 `not-checked`（2）。该命令不签名、不发布、不做链尾对照，也不加路由。契约向量的
+  `payload` 与 `compare` 用例由 `AnchorVectorTest` 重放；新增的 `AnchorVerifyVectorTest` 用这个 CLI
+  重放它的 `record` 与 `signature` 结论。
 
 ### 变更
 

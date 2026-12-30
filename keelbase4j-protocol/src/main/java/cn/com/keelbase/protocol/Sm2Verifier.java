@@ -24,12 +24,21 @@ import java.util.regex.Pattern;
  * {@code canonical}, which never includes the signature section itself, so the in-package
  * {@code publicKey} is only compared for consistency; the decisive key is the one the verifier holds.
  *
+ * <p>Since 2026-12-30 it also serves the audit-chain anchor's detached record: the signed message is
+ * the record's {@code rootDigest} string (the 64 ASCII hex characters, not the 32 digest bytes), and
+ * {@link #verifyDetached} is the entry point for a consumer that is handed the record and its own
+ * trusted key. The same honesty rules apply.
+ *
  * <p>SM2-with-SM3 验签委托宿主 {@code openssl}（协议模块零第三方依赖，参照实现也如此）。缺
  * {@code openssl} 时结论是「未核」，绝不判通过。运行超过 {@link #DEFAULT_TIMEOUT} 则销毁子进程，
  * 同样判「未核」。验签对象是 {@code canonical}（不含签名段自身），
  * 故包内 {@code publicKey} 只用于一致性比对，决定性的是验证方自持的公钥。
+ *
+ * <p>自 2026-12-30 起，它也为审计链尾锚的 detached 记录服务：被签的消息是记录的 `rootDigest`
+ * 字符串（64 个 ASCII 十六进制字符，不是 32 字节摘要），`verifyDetached` 是消费方拿着记录与自持
+ * 公钥时的入口。同一条诚实规则适用。
  */
-final class Sm2Verifier {
+public final class Sm2Verifier {
 
     /** Upper bound on one {@code openssl} run; a verifier that hangs must not hang its caller.
      * A run past it is destroyed and reported {@link EvidenceVerifier.Status#NOT_CHECKED} — a timeout
@@ -50,6 +59,21 @@ final class Sm2Verifier {
     private static final Pattern HEX = Pattern.compile("^[0-9a-fA-F]+$");
 
     private Sm2Verifier() {
+    }
+
+    /**
+     * Verify an SM2-with-SM3 signature over an arbitrary detached message with the caller's own
+     * trusted key — the audit-chain anchor's entry point. The message is fed as-is (UTF-8 bytes); for
+     * an anchor that is the {@code rootDigest} string, not its 32 digest bytes. The record's embedded
+     * {@code publicKey} is compared for consistency only; the decisive key is {@code trustedPublicKey}.
+     *
+     * <p>校验一个任意 detached 消息上的 SM2-with-SM3 签名，公钥由调用方自持 —— 审计链尾锚的入口。
+     * 消息原样按 UTF-8 字节送入；对锚而言那是 `rootDigest` 字符串，不是它的 32 字节摘要。记录内嵌的
+     * `publicKey` 只作一致性比对，决定性的是 `trustedPublicKey`。
+     */
+    public static EvidenceVerifier.Finding verifyDetached(
+            String message, String trustedPublicKey, Map<String, Object> sm2) {
+        return verify(message, trustedPublicKey, sm2, DEFAULT_TIMEOUT, List.of("openssl"));
     }
 
     static EvidenceVerifier.Finding verify(String canonical, String trustedPublicKey, Map<String, Object> sm2) {
