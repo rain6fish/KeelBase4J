@@ -495,6 +495,16 @@ class GeneratorTest {
             assertTrue(stream.contains("send(emitter, \"" + event + "\""),
                     "the console renders '" + event + "'");
         }
+        // The reply's grain: one frame per piece the replier wrote, and the step reported before the
+        // first piece so the frozen order holds. A generated app that buffered the reply and sent it
+        // once would still pass every event-name check above.
+        //
+        // 回复的颗粒：replier 写几片就发几帧，且**先报步骤、后发第一片**，冻结的次序才成立。一个把回复攒起来
+        // 一次发完的生成物，上面那些事件名检查**照样全过**。
+        assertTrue(stream.contains("delta -> send(emitter, \"text\", Map.of(\"content\", delta))"),
+                "the reply is reported piece by piece");
+        assertTrue(stream.contains("plan -> send(emitter, \"tool_start\""),
+                "and the step is reported before the first piece");
         assertTrue(stream.contains("watchers.watch("), "the stream waits on the token a decision arrives by");
         assertTrue(stream.contains("watchers.expired(token)"),
                 "and its wait has a deadline of its own, ahead of the connection's");

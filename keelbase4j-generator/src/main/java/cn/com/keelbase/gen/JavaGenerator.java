@@ -2250,6 +2250,7 @@ public class JavaGenerator {
 
                 import java.util.List;
                 import java.util.Map;
+                import java.util.function.Consumer;
 
                 /**
                  * Where the words come from — the second AI seam, alongside {@link ToolCallPlanner}.
@@ -2275,6 +2276,27 @@ public class JavaGenerator {
                      *                routed. A replier describes it; it never decides it.
                      */
                     Reply reply(String message, List<ChatTurn> history, Map<String, Object> outcome);
+
+                    /**
+                     * The same, reporting the words as they are written.
+                     *
+                     * <p>A replier with a provider streaming under it hands each piece over as it
+                     * arrives; one without that ability is not asked to pretend. The default is the
+                     * honest degradation — the whole answer as a single piece — so a replier written
+                     * before this method existed keeps working.
+                     *
+                     * <p>What goes to {@code onDelta} is a delta, never the text so far: the event that
+                     * carries it is appended to by every reader, so a cumulative piece would be shown
+                     * several times over. Empty pieces are not sent.
+                     */
+                    default Reply reply(String message, List<ChatTurn> history, Map<String, Object> outcome,
+                                        Consumer<String> onDelta) {
+                        Reply reply = reply(message, history, outcome);
+                        if (reply != null && reply.text() != null && !reply.text().isEmpty()) {
+                            onDelta.accept(reply.text());
+                        }
+                        return reply;
+                    }
                 }
                 """.formatted(pkg);
     }
@@ -3047,6 +3069,7 @@ public class JavaGenerator {
                 import java.util.LinkedHashMap;
                 import java.util.List;
                 import java.util.Map;
+                import java.util.function.Consumer;
                 import java.util.regex.Matcher;
                 import java.util.regex.Pattern;
                 import org.springframework.stereotype.Service;
@@ -3108,6 +3131,36 @@ public class JavaGenerator {
                      */
                     public Turn run(String message, Object targetId, String conversationId,
                                     Principal principal) {
+                        return turn(message, targetId, conversationId, principal, plan -> { }, null);
+                    }
+
+                    /**
+                     * The same turn, reporting it as it happens instead of only when it is over.
+                     *
+                     * <p>{@code onPlan} fires once the proposal is settled and the engine has disposed of
+                     * it, before the first word is written. That is what lets a caller say "this turn is
+                     * calling this tool" ahead of the reply — the frozen order puts {@code tool_start}
+                     * before {@code text}. {@code onDelta} receives the reply piece by piece as the replier
+                     * writes it.
+                     *
+                     * <p>The transcript is still written from the finished reply and only after it is
+                     * finished, so a stream that dies mid-answer leaves no half-written reply behind.
+                     */
+                    public Turn run(String message, Object targetId, String conversationId,
+                                    Principal principal, Consumer<Proposal> onPlan,
+                                    Consumer<String> onDelta) {
+                        return turn(message, targetId, conversationId, principal, onPlan, onDelta);
+                    }
+
+                    /**
+                     * The one body both overloads run. {@code onDelta == null} is the non-streaming caller,
+                     * and it is not the same thing as a sink that ignores what it is given: the one-shot
+                     * method of the replier is what gets called, so a caller that did not ask for pieces
+                     * never opens the streaming path of a provider at all.
+                     */
+                    private Turn turn(String message, Object targetId, String conversationId,
+                                      Principal principal, Consumer<Proposal> onPlan,
+                                      Consumer<String> onDelta) {
                         String id = conversations.openFor(conversationId, principal.userId());
                         conversations.append(id, principal.userId(), ConversationMessage.USER, message);
 
@@ -3120,8 +3173,13 @@ public class JavaGenerator {
                         Map<String, Object> outcome = plan == null
                                 ? null
                                 : engine.execute(plan.tool(), plan.args(), principal.userId(), principal.role(), id);
+                        if (plan != null) {
+                            onPlan.accept(plan);
+                        }
 
-                        Reply reply = replier.reply(message, turns(id), outcome);
+                        Reply reply = onDelta == null
+                                ? replier.reply(message, turns(id), outcome)
+                                : replier.reply(message, turns(id), outcome, onDelta);
                         conversations.append(id, principal.userId(), ConversationMessage.ASSISTANT, reply.text());
                         return new Turn(id, plan, outcome, reply);
                     }
@@ -3175,6 +3233,7 @@ public class JavaGenerator {
 
                 import %s.ai.AiTool;
                 import %s.ai.ConfirmationWatchers;
+                import %s.ai.Proposal;
                 import %s.ai.ToolRegistry;
                 import %s.identity.IdentityEvidence;
                 import %s.identity.IdentityResolver;
@@ -3288,13 +3347,14 @@ public class JavaGenerator {
                                     body.get("targetId") != null ? body.get("targetId") : body.get("customerId"),
                                     body.get("conversationId") == null
                                             ? null : String.valueOf(body.get("conversationId")),
-                                    principal);
+                                    principal,
+                                    plan -> send(emitter, "tool_start", Map.of("toolStart", toolStart(plan))),
+                                    delta -> send(emitter, "text", Map.of("content", delta)));
 
-                            if (turn.plan() != null) {
-                                send(emitter, "tool_start", Map.of("toolStart", toolStart(turn)));
-                            }
-                            send(emitter, "text", Map.of("content", turn.reply().text()));
-
+                            // The reply has already gone out as its own `text` frames, one per piece the
+                            // replier wrote. The frozen order is unchanged — `tool_start` was sent before
+                            // the first piece and the events below follow the last one — because the turn
+                            // reports its proposal before it writes, not because anything is buffered.
                             Map<String, Object> outcome = turn.outcome();
                             if (outcome != null && "pending_confirmation".equals(outcome.get("status"))) {
                                 send(emitter, "confirmation_request", Map.of("confirmation", confirmation(turn)));
@@ -3355,11 +3415,11 @@ public class JavaGenerator {
                     }
 
                     /** A write is a tool that produces a result; a read produces none. */
-                    private Map<String, Object> toolStart(ChatTurnService.Turn turn) {
-                        AiTool tool = tools.require(turn.plan().tool());
+                    private Map<String, Object> toolStart(Proposal plan) {
+                        AiTool tool = tools.require(plan.tool());
                         Map<String, Object> start = new LinkedHashMap<>();
                         start.put("name", tool.name());
-                        start.put("arguments", turn.plan().args());
+                        start.put("arguments", plan.args());
                         start.put("isWrite", tool.resultType() != null);
                         // The risk level does belong on this channel: it goes to the user's own console,
                         // not to a model. The rule about withholding it is about prompts.
@@ -3400,7 +3460,7 @@ public class JavaGenerator {
                         }
                     }
                 }
-                """.formatted(pkg, pkg, pkg, pkg, pkg, pkg, pkg);
+                """.formatted(pkg, pkg, pkg, pkg, pkg, pkg, pkg, pkg);
     }
 
     /**

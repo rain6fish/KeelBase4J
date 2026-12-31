@@ -14,6 +14,7 @@ import cn.com.keelbase.runtime.pipeline.ToolCallPlanner;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
@@ -116,6 +117,59 @@ public class ChatTurnService {
     }
 
     public Turn run(String message, String targetId, String conversationId, Principal principal) {
+        return turn(message, targetId, conversationId, principal, plan -> { }, null);
+    }
+
+    /**
+     * The same turn, reporting it as it happens instead of only when it is over.
+     *
+     * <p>The sequence does not change and neither does the turn: the planner proposes, the engine
+     * disposes, and the words come afterwards from the outcome. Two things are reported earlier than
+     * the finished {@link Turn} could report them, and no earlier than they are true:
+     *
+     * <ul>
+     *   <li>{@code onPlan} fires once the proposal is settled and the engine has disposed of it, before
+     *       the first word is written. That is what a caller needs to say "this turn is calling this
+     *       tool" ahead of the reply rather than after it — the console draws that step first, and the
+     *       frozen order puts {@code tool_start} before {@code text}.
+     *   <li>{@code onDelta} receives the reply piece by piece as the replier writes it.
+     * </ul>
+     *
+     * <p>The transcript is still written from the finished reply and only after it is finished, so a
+     * stream that dies mid-answer leaves the conversation without a half-written reply. The overload
+     * without these two sinks reports nothing, which is what the non-streaming caller wants.
+     *
+     * 同一个回合，只是**边跑边报**，而不是等它结束才报。
+     *
+     * <p>次序不变、回合也不变：规划器提议、引擎裁决、文字**事后**照着结局写。有两件事比「写完的 {@link Turn}」
+     * 报得早，但**都不早于它们成立的那一刻**：
+     *
+     * <ul>
+     *   <li>{@code onPlan} 在提议定下、且引擎已裁决之后触发，**早于第一个字**。调用方正是靠它在回复**之前**
+     *       说出「这个回合在调哪个工具」—— 控制台先画这一步，而冻结的次序是 {@code tool_start} 在 {@code text}
+     *       之前。
+     *   <li>{@code onDelta} 随着 replier 落笔**逐片**收到回复。
+     * </ul>
+     *
+     * <p>会话记录仍由**写完的**回复、且**在它写完之后**落盘，故答到一半流断掉时，会话里不会留下半句回复。
+     * 不接这两个回调的那个重载什么都不报，而那正是非流式调用方要的。
+     */
+    public Turn run(String message, String targetId, String conversationId, Principal principal,
+                    Consumer<IntentPlan> onPlan, Consumer<String> onDelta) {
+        return turn(message, targetId, conversationId, principal, onPlan, onDelta);
+    }
+
+    /**
+     * The one body both overloads run. {@code onDelta == null} is the non-streaming caller, and it is
+     * not the same thing as a sink that ignores what it is given: the one-shot method of the replier is
+     * what gets called, so a caller that did not ask for pieces never opens the streaming path of a
+     * provider at all.
+     *
+     * 两个重载共用的一份实现。{@code onDelta == null} 是**非流式**调用方，而它与「一个收下就丢的出口」**不是
+     * 一回事**：这里调的是 replier 的**一次性**方法，于是没要片段的调用方**根本不进**供应商的流式路径。
+     */
+    private Turn turn(String message, String targetId, String conversationId, Principal principal,
+                      Consumer<IntentPlan> onPlan, Consumer<String> onDelta) {
         String id = conversations.openFor(conversationId, principal);
         conversations.append(id, principal, ConversationMessage.USER, message);
 
@@ -133,8 +187,13 @@ public class ChatTurnService {
         ExecutionOutcome outcome = plan == null
                 ? null
                 : engine.execute(plan.tool(), plan.args(), principal, id);
+        if (plan != null) {
+            onPlan.accept(plan);
+        }
 
-        ChatReply reply = replier.reply(message, turns(id), outcome);
+        ChatReply reply = onDelta == null
+                ? replier.reply(message, turns(id), outcome)
+                : replier.reply(message, turns(id), outcome, onDelta);
         conversations.append(id, principal, ConversationMessage.ASSISTANT, reply.text());
         return new Turn(id, plan, outcome, reply);
     }

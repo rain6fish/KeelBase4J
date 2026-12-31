@@ -12,6 +12,8 @@ import cn.com.keelbase.runtime.tool.AiTool;
 import cn.com.keelbase.runtime.tool.ToolRegistry;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.metadata.Usage;
@@ -106,6 +108,72 @@ public final class SpringAiChatReplier implements ChatReplier {
                 .call()
                 .chatResponse();
         return new ChatReply(textOf(response), "spring-ai", model, usageOf(response));
+    }
+
+    /**
+     * The same answer, written out as the provider produces it.
+     *
+     * <p>{@code call()} waits for the whole answer; this waits for each piece and hands it over. The
+     * pieces are deltas — exactly what the provider emitted — because the reader of the stream appends
+     * them; sending the text so far would make the console show every word several times.
+     *
+     * <p>Nothing else changes: the prompt is the same prompt, the transcript still receives the joined
+     * text, and a provider that cannot stream is not an error — it answers in one piece, and the caller
+     * gets one frame, which is the same channel saying the same thing more slowly. Usage is taken from
+     * whichever chunk reported it (usually the last), and stays {@code null} when none did, because an
+     * absent reading is not a zero reading.
+     *
+     * 同一个答案，只是**照供应商产出的节奏**写出来。
+     *
+     * <p>{@code call()} 等整段答案；这个每等到一片就交一片。交出去的是**增量** —— 正是供应商发出来的东西 ——
+     * 因为流的读者是**累加**它们的；交「到目前为止的全文」会让控制台把每个词显示好几遍。
+     *
+     * <p>别处都不变：prompt 还是同一个 prompt，会话记录拿到的仍是拼好的全文，而**不支持流式的供应商不算错误**
+     * —— 它会一次性作答，调用方拿到一帧，就是同一个通道用更慢的方式说同一件事。用量取自**报了它的那一块**
+     * （通常是最后一块），没人报就仍是 {@code null}，因为缺读数不等于零读数。
+     */
+    @Override
+    public ChatReply reply(String message, List<ChatTurn> history, ExecutionOutcome outcome,
+                           Consumer<String> onDelta) {
+        StringBuilder text = new StringBuilder();
+        AtomicReference<ChatUsage> usage = new AtomicReference<>();
+        try {
+            chatClient.prompt()
+                    .system(system)
+                    .user(turn(message, history, outcome))
+                    .stream()
+                    .chatResponse()
+                    .toIterable()
+                    .forEach(response -> {
+                        ChatUsage reported = usageOf(response);
+                        if (reported != null) {
+                            usage.set(reported);
+                        }
+                        String piece = textOf(response);
+                        if (!piece.isEmpty()) {
+                            text.append(piece);
+                            onDelta.accept(piece);
+                        }
+                    });
+        } catch (UnsupportedOperationException notStreaming) {
+            // The model is implemented against the blocking interface only, and Spring AI says so with
+            // this exception rather than by answering one piece. Asking it again the one-shot way is
+            // safe **only** while nothing has been said: once a piece has reached the caller, starting
+            // over would repeat it, so that case is a real failure and is rethrown.
+            //
+            // 这个模型只实现了阻塞接口，而 Spring AI 用这个异常说出来，而不是答一整片。**再按一次性问它一遍**
+            // 只在**一个字都还没说出去**时安全：一旦有片段到了调用方，从头再来就会重复，故那种情形是**真的失败**，
+            // 原样抛出。
+            if (text.length() > 0) {
+                throw notStreaming;
+            }
+            ChatReply whole = reply(message, history, outcome);
+            if (!whole.text().isEmpty()) {
+                onDelta.accept(whole.text());
+            }
+            return whole;
+        }
+        return new ChatReply(text.toString(), "spring-ai", model, usage.get());
     }
 
     /**

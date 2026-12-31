@@ -6,6 +6,7 @@ import cn.com.keelbase.runtime.engine.ExecutionOutcome;
 import cn.com.keelbase.runtime.governance.ConfirmationWatchers;
 import cn.com.keelbase.runtime.identity.CurrentPrincipal;
 import cn.com.keelbase.runtime.identity.Principal;
+import cn.com.keelbase.runtime.pipeline.IntentPlan;
 import cn.com.keelbase.runtime.tool.AiTool;
 import cn.com.keelbase.runtime.tool.ToolRegistry;
 import java.time.Instant;
@@ -95,21 +96,28 @@ public class ChatStreamController {
         SseEmitter emitter = new SseEmitter(waitMillis + TIMEOUT_SLACK_MILLIS);
         try {
             ChatTurnService.Turn turn = turns.run(
-                    request.message(), request.targetId(), request.conversationId(), principal);
+                    request.message(), request.targetId(), request.conversationId(), principal,
+                    plan -> send(emitter, "tool_start", Map.of("toolStart", toolStart(plan))),
+                    delta -> send(emitter, "text", Map.of("content", delta)));
 
-            if (turn.plan() != null) {
-                send(emitter, "tool_start", Map.of("toolStart", toolStart(turn)));
-            }
-            send(emitter, "text", Map.of("content", turn.reply().text()));
+            // The reply has already gone out as its own `text` frames, one per piece the replier wrote,
+            // and the frozen order is unchanged: `tool_start` was sent before the first piece, and the
+            // events below follow the last one — because the turn reports its proposal before it
+            // writes, not because anything is buffered.
+            //
             // A navigation turn names a route, and the console reads it off an event of its own rather
             // than out of the reply's prose: the reply says "opened" in whatever words the model chose,
             // and the route is the part that has to be acted on. The frozen event set declares this
-            // name — the reference has it and this runtime did not emit it — so it is sent after the
-            // text, where the console's own rendering of a turn has already begun.
+            // name, and its place is after the text — where the console's own rendering of a turn has
+            // already begun.
+            //
+            // 回复**已经**作为自己的 `text` 帧逐片发出去了，一片一帧；冻结的次序没有变 —— `tool_start`
+            // 在第一片**之前**就已发出，下面这些事件跟在**最后一片之后** —— 靠的是回合**先报提议、后落笔**，
+            // 不是靠把文字攒起来再发。
             //
             // 导航回合会点名一条路径，控制台从**它自己的事件**里读、不从 reply 的散文里抠：reply 用模型挑的
-            // 词说「已打开」，而**要被执行的是那条路径**。冻结的事件集**声明了这个名字** —— 参照实现有它、
-            // 本运行时此前没发过 —— 所以它发在 text **之后**，那是控制台自己渲染一个回合**已经开始**的位置。
+            // 词说「已打开」，而**要被执行的是那条路径**。冻结的事件集**声明了这个名字**，它的位置在 text
+            // **之后** —— 那是控制台自己渲染一个回合**已经开始**的位置。
             String navigateTo = turn.navigateTo();
             if (navigateTo != null) {
                 send(emitter, "navigate", Map.of("route", navigateTo));
@@ -173,8 +181,8 @@ public class ChatStreamController {
     }
 
     /** A write is a tool that produces a result; a read produces none. */
-    private Map<String, Object> toolStart(ChatTurnService.Turn turn) {
-        AiTool tool = tools.require(turn.plan().tool());
+    private Map<String, Object> toolStart(IntentPlan plan) {
+        AiTool tool = tools.require(plan.tool());
         Map<String, Object> start = new LinkedHashMap<>();
         start.put("name", tool.name());
         // The frozen `toolStart` requires `summary`, and it is a `presentationText` — a `key` plus an
@@ -191,7 +199,7 @@ public class ChatStreamController {
         // 从**工具名**派生：`ai.present.` + `write`/`read` + 工具名的骆驼写法。**不带 `params`**：运行时
         // 不把参数排成散文，在这里编占位符，等于许诺一个它渲染不出来的东西。
         start.put("summary", presentationText(tool));
-        start.put("arguments", turn.plan().args());
+        start.put("arguments", plan.args());
         start.put("isWrite", tool.resultType() != null);
         // The risk level does belong on this channel: it goes to the user's own console, not to a
         // model. The rule about withholding it is about prompts.
