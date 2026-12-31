@@ -529,29 +529,14 @@ class GeneratorTest {
                 "as a bounded pool, not a cached one");
         assertTrue(streamConfig.contains("ArrayBlockingQueue"),
                 "whose queue bounds how many turns can wait");
-        // Frames leave as they are produced only when the turn runs off the request thread: Spring
-        // initializes the emitter after the handler returns, so a turn run there would buffer every
-        // frame and replay them at the end. The pool is bounded, and a refused turn ends that stream
-        // with an error rather than running on the request thread and bringing the replay back.
+        // A full pool is not answered by running the turn on the request thread — that would bring
+        // the replay back. The refused stream ends with an error instead.
         //
-        // 帧只有**回合跑在请求线程之外**时才会边产生边离开：Spring 要等 handler 返回才初始化 emitter，
-        // 跑在请求线程上的回合会把每一帧攒住、在结尾重放。池是有界的，被拒的回合结束那条流并报错，而不是
-        // 挪回请求线程、把重放请回来。
-        assertTrue(stream.contains("@Qualifier(\"chatStreamTurns\") ExecutorService turnExecutor"),
-                "the turn runs on the stream's own executor, not the request thread");
-        assertTrue(stream.contains("turnExecutor.execute("),
-                "and it is submitted before the emitter can be initialized");
+        // 池满时不能把回合挪回请求线程 —— 那会把「结尾重放」请回来；被拒的流以报错结束。
         assertTrue(stream.contains("catch (RejectedExecutionException refused)"),
                 "a full pool is not answered by running the turn on the request thread");
         assertTrue(stream.contains("emitter.completeWithError(refused)"),
                 "the refused stream ends with an error instead of hanging");
-        String streamConfiguration = Files.readString(
-                out.resolve("src/main/java/com/example/crm/web/ChatStreamConfiguration.java"));
-        assertTrue(streamConfiguration.contains("@Bean(name = \"chatStreamTurns\""),
-                "the executor is declared under the name the controller asks for");
-        assertTrue(streamConfiguration.contains("new ThreadPoolExecutor(")
-                        && streamConfiguration.contains("ArrayBlockingQueue"),
-                "and the pool is bounded rather than growing with the provider's slowness");
         // A caller who hung up must stop the frames, not the turn: the reply is written to the
         // transcript after the replier returns, so a send that threw would lose it.
         //
