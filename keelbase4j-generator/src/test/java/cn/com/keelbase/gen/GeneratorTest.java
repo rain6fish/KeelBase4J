@@ -510,6 +510,48 @@ class GeneratorTest {
                 "the reply is reported piece by piece");
         assertTrue(stream.contains("plan -> sendUnlessGone(emitter, gone, \"tool_start\""),
                 "and the step is reported before the first piece");
+        // The turn runs on an executor, not on the request thread: Spring initializes the emitter only
+        // after the handler returns, and every frame sent before that is held and replayed at the end.
+        // The pool is bounded on purpose — an unbounded one turns a slow provider into unbounded
+        // threads — and the template has to keep both properties, not just the call.
+        //
+        // 回合跑在执行器上、不在请求线程：Spring 要等 handler 返回才初始化 emitter，之前发出的帧会被攒住、
+        // 在结尾重放。池刻意有界 —— 无界池会把「供应商慢」放大成无界线程数；模板必须同时保住这两点，而不只是那个调用。
+        assertTrue(stream.contains("@Qualifier(\"chatStreamTurns\")"),
+                "the controller takes the turn executor by name");
+        assertTrue(stream.contains("turnExecutor.execute(() -> report("),
+                "and the turn itself runs on that executor, not on the request thread");
+        String streamConfig = Files.readString(
+                out.resolve("src/main/java/com/example/crm/web/ChatStreamConfiguration.java"));
+        assertTrue(streamConfig.contains("@Bean(name = \"chatStreamTurns\""),
+                "the executor the controller asks for is declared");
+        assertTrue(streamConfig.contains("new ThreadPoolExecutor("),
+                "as a bounded pool, not a cached one");
+        assertTrue(streamConfig.contains("ArrayBlockingQueue"),
+                "whose queue bounds how many turns can wait");
+        // Frames leave as they are produced only when the turn runs off the request thread: Spring
+        // initializes the emitter after the handler returns, so a turn run there would buffer every
+        // frame and replay them at the end. The pool is bounded, and a refused turn ends that stream
+        // with an error rather than running on the request thread and bringing the replay back.
+        //
+        // 帧只有**回合跑在请求线程之外**时才会边产生边离开：Spring 要等 handler 返回才初始化 emitter，
+        // 跑在请求线程上的回合会把每一帧攒住、在结尾重放。池是有界的，被拒的回合结束那条流并报错，而不是
+        // 挪回请求线程、把重放请回来。
+        assertTrue(stream.contains("@Qualifier(\"chatStreamTurns\") ExecutorService turnExecutor"),
+                "the turn runs on the stream's own executor, not the request thread");
+        assertTrue(stream.contains("turnExecutor.execute("),
+                "and it is submitted before the emitter can be initialized");
+        assertTrue(stream.contains("catch (RejectedExecutionException refused)"),
+                "a full pool is not answered by running the turn on the request thread");
+        assertTrue(stream.contains("emitter.completeWithError(refused)"),
+                "the refused stream ends with an error instead of hanging");
+        String streamConfiguration = Files.readString(
+                out.resolve("src/main/java/com/example/crm/web/ChatStreamConfiguration.java"));
+        assertTrue(streamConfiguration.contains("@Bean(name = \"chatStreamTurns\""),
+                "the executor is declared under the name the controller asks for");
+        assertTrue(streamConfiguration.contains("new ThreadPoolExecutor(")
+                        && streamConfiguration.contains("ArrayBlockingQueue"),
+                "and the pool is bounded rather than growing with the provider's slowness");
         // A caller who hung up must stop the frames, not the turn: the reply is written to the
         // transcript after the replier returns, so a send that threw would lose it.
         //
