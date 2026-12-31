@@ -35,6 +35,18 @@ Each version is written in two blocks — English first, then Chinese — marked
   of greening it; `postgres-dialect` now calls the same `scripts/check-surefire-ran.sh` instead of its
   inline copy. `docs/verification-and-skipped-tests.md` explains what the gate's unverified-gate and
   skipped-test counts hold, and both READMEs point at it.
+- **The release job refuses a tag whose version is not the reactor's.** Nothing compared the tag with
+  the poms, so a `v0.1.28` tag cut on a `0.1.28-SNAPSHOT` reactor would have reached Central before
+  the tag could be taken back. `scripts/check-tag-version.sh` compares the tag's number with the root
+  pom's project version, refuses any `-SNAPSHOT` version with a message that names the bump, and
+  requires every module pom's parent version to agree so a half-applied bump cannot pass. The publish
+  job runs the check's own cases first and then the real one, before any build or network step.
+- **A deployment can declare that it published a chain-tail anchor outside its trust domain.** The
+  coverage statement's `packageHasExternalAnchor` fact was hard-coded `false`, so a deployment that
+  had signed and published such an anchor still kept the `chain-tail-deletion` gap. It now reads
+  `keelbase.coverage.package-has-external-anchor` (default `false`) — a declaration the runtime
+  records, not one it verifies, because publication and receiver independence cannot be observed from
+  the operator's side. The default is unchanged, so a standalone runtime still carries the gap.
 
 ### Changed
 
@@ -52,6 +64,18 @@ Each version is written in two blocks — English first, then Chinese — marked
   0.1.x versions built under an older contract pin, and `check-jar-contract-version.sh` reads every
   jar under a module's `target/`. The gate's release package step now runs `clean package`, so it
   reads only the jars this build produced; a fresh CI checkout never had the problem.
+
+### Fixed
+
+- **The streamed reply is forwarded piece by piece, as it is written.** `/ai/chat/stream` sent the
+  finished reply as exactly one `text` frame however long the turn took; the frozen `sse-event` set
+  never said a turn carries one such frame, and the reference forwards the provider's pieces as they
+  arrive. `ChatReplier` gains a default delta-reporting overload, so a replier that cannot stream
+  hands its whole answer over as a single piece and a host's own implementation keeps compiling;
+  `ChatTurnService` reports the settled proposal before the first word, which keeps `tool_start` ahead
+  of `text` in the frozen order, and keeps the one-shot method for a caller that did not ask for
+  pieces — the non-streaming endpoint never opens the provider's streaming route. The generated
+  application carries the same classes, and the generator test now pins the grain.
 
 **中文**
 
@@ -72,6 +96,15 @@ Each version is written in two blocks — English first, then Chinese — marked
   报告读回来，让被跳过的类在这个 job 里失败而不是把构建染绿；`postgres-dialect` 改调同一个
   `scripts/check-surefire-ran.sh`，删掉内联的那份。`docs/verification-and-skipped-tests.md` 说明门禁的
   「道门未验」与「测试跳过」两个数各装了什么，两份 README 都加了指针。
+- **发布 job 拒绝版本与 reactor 不一致的 tag。** 此前没有任何一步比对 tag 与 pom，`v0.1.28` 打在
+  `0.1.28-SNAPSHOT` 的 reactor 上，会在 tag 已经收不回来之后被 Central 拒收。`scripts/check-tag-version.sh`
+  把 tag 号（去掉 v）与根 pom 的项目版本比对，任何 `-SNAPSHOT` 版本直接拒绝并给出指向改号的信息，同时
+  要求每个模块 pom 的 parent 版本一致，使只改了一半的改号无法通过。publish job 先跑这道检查自己的用例、
+  再跑这一次真判，都在任何构建与联网步骤之前。
+- **部署方可以声明自己在信任域外发布过链尾锚。** 覆盖声明的 `packageHasExternalAnchor` 原本写死
+  `false`，故已在信任域外签名并发布链尾锚的部署仍带着 `chain-tail-deletion` 缺口。现在改读
+  `keelbase.coverage.package-has-external-anchor`（默认 `false`）—— 这是运行时**记录**的部署方声明，
+  不是它核实的事实，因为发布与接收方的独立性在运维侧观察不到。默认行为不变，独立运行时仍带该缺口。
 
 ### 变更
 
@@ -85,6 +118,15 @@ Each version is written in two blocks — English first, then Chinese — marked
 - **本机发布构建从干净状态开始。** `target/` 里可能还留着按旧契约 pin 构建的其它 0.1.x 版本的 jar，而
   `check-jar-contract-version.sh` 会读一个模块 `target/` 下的每个 jar。门禁里的发布打包步骤现在跑
   `clean package`，只读本次构建产出的 jar；新鲜的 CI 检出从来没有这个问题。
+
+### 修复
+
+- **流式回复边写边发，一片一帧。** `/ai/chat/stream` 此前把写完的回复作为恰好一帧 `text` 发出，不论
+  这一回合跑了多久；冻结的 `sse-event` 从未说过一个回合只带一帧，而参照实现是逐块转发供应商片段的。
+  `ChatReplier` 增加默认的增量上报重载，不能流式的 replier 把整段答案作为一片交出，宿主自己的实现照常
+  编译；`ChatTurnService` 在落笔之前报出已裁决的提议，`tool_start` 靠这一点保持在 `text` 之前，同时保留
+  了一次性那条路给没要片段的调用方 —— 非流式端点根本不进供应商的流式路径。生成应用带着同样的类，生成器
+  测试钉住了这个颗粒。
 
 ## [0.1.27] - 2026-12-29
 
