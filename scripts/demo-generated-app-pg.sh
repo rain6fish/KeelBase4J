@@ -42,6 +42,12 @@ cd "$ROOT"
 if [ -n "${JAVA_HOME:-}" ]; then PATH="$JAVA_HOME/bin:$PATH"; export PATH; fi
 
 GEN_DIR="${GEN_DIR:-$ROOT/target/gen-pg-demo}"
+# The run logs sit beside GEN_DIR, which by default lives under `target/`. A fresh checkout has no
+# `target/`, and the redirect fails before the generator is ever invoked — the script then reports
+# "the generator produced nothing", which is not what happened. Create the parent first.
+# 运行日志与 GEN_DIR 同级；默认就在 `target/` 下。全新检出没有 `target/`，重定向会先于生成器失败，
+# 脚本于是报「生成器什么都没产出」—— 那不是实情。先把上一级目录建出来。
+mkdir -p "$(dirname "$GEN_DIR")"
 PG_PORT="${PG_PORT:-15432}"
 APP_PORT="${APP_PORT:-18088}"
 PG_CONTAINER="${PG_CONTAINER:-keelbase4j-pg-demo}"
