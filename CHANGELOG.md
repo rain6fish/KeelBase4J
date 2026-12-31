@@ -77,6 +77,20 @@ Each version is written in two blocks — English first, then Chinese — marked
   pieces — the non-streaming endpoint never opens the provider's streaming route. The generated
   application carries the same classes, and the generator test now pins the grain.
 
+- **A reply is kept even when the reader hangs up mid-answer.** The transcript is written after the
+  replier returns, so a frame that threw while the caller was disconnecting took an already-produced
+  reply with it — for a write, the result nobody would ever see. The stream now marks itself gone on
+  the first refused frame, stops attempting the rest, and lets the turn finish, so the transcript
+  keeps its reply and the stream closes quietly instead of failing a turn no one is listening to. The
+  generator's stream template carries the same guard, because a generated controller has the same
+  ordering, and `GeneratorTest` pins it so a template left behind cannot pass on event names alone.
+
+- **The PostgreSQL demo script creates its log directory before redirecting into it.** A fresh
+  checkout has no `target/`, and the two run logs sit beside `$GEN_DIR`, so the redirect failed to
+  open before the generator was ever invoked — and the script blamed the generator ("produced
+  nothing"). The parent directory is now created once `GEN_DIR` is resolved; the gate's own `mvn
+  clean` no longer removes a directory the script assumed was there.
+
 **中文**
 
 ### 新增
@@ -127,6 +141,16 @@ Each version is written in two blocks — English first, then Chinese — marked
   编译；`ChatTurnService` 在落笔之前报出已裁决的提议，`tool_start` 靠这一点保持在 `text` 之前，同时保留
   了一次性那条路给没要片段的调用方 —— 非流式端点根本不进供应商的流式路径。生成应用带着同样的类，生成器
   测试钉住了这个颗粒。
+
+- **读者中途挂断时，回复仍然保留。** 会话记录是在 replier 返回之后才写的，所以调用方正在断开时一个抛出的
+  帧会带走已经产出的回复 —— 若是一次写，就是谁都看不到的那个结果。流现在在第一次被拒的帧上标记自己已断、
+  不再尝试其余的帧，让回合跑完：会话记录留住回复，流安静收尾，而不是对一个无人收听的回合报失败。生成器的
+  流式模板带着同一道闸，因为生成物的控制器有同样的时序；`GeneratorTest` 把它钉住，免得漏改的模板靠事件名
+  检查蒙混过关。
+
+- **PG 演示脚本先建日志目录再重定向。** 全新检出没有 `target/`，而两个运行日志与 `$GEN_DIR` 同级，于是
+  重定向在生成器被调用之前就打不开，脚本却报「生成器什么都没产出」—— 说的是另一件不相干的事。现在在
+  `GEN_DIR` 定下来之后建出上一级目录；门禁自己的 `mvn clean` 也不会再把脚本假定存在的目录删掉。
 
 ## [0.1.27] - 2026-12-29
 
