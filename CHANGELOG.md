@@ -10,7 +10,7 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
-## [Unreleased]
+## [0.1.28] - 2026-12-31
 
 **English**
 
@@ -24,6 +24,17 @@ Each version is written in two blocks — English first, then Chinese — marked
   key, `openssl`, or the `sm2` block is missing; the command does not sign, publish, compare the chain,
   or add a route. The contract vector's `payload` and `compare` cases are replayed by `AnchorVectorTest`;
   the new `AnchorVerifyVectorTest` replays its `record` and `signature` verdicts through this CLI.
+- **The release gate's closing line says what it did not verify.** The summary carries a third number
+  — the dimensions that did not run — split into missing credentials and unmet conditions, and names
+  each skipped gate. The conformance transcript's surefire totals are read back with their skipped
+  count and the classes that skipped, so a skipped test cannot be read as a verified one; a `mvn
+  verify` that never reached the tests is reported as unverified rather than as zero skipped.
+- **CI runs the PostgreSQL-guarded classes.** A new `postgres-guarded` job runs
+  `ReadFaceTenantIsolationTest` and `ClaimReleaseCrossProcessTest` against PostgreSQL 17, each class
+  in a database of its own, and re-reads the surefire report so a skipped class fails the job instead
+  of greening it; `postgres-dialect` now calls the same `scripts/check-surefire-ran.sh` instead of its
+  inline copy. `docs/verification-and-skipped-tests.md` explains what the gate's unverified-gate and
+  skipped-test counts hold, and both READMEs point at it.
 
 ### Changed
 
@@ -31,7 +42,16 @@ Each version is written in two blocks — English first, then Chinese — marked
   `6f6a343` but the reactor kept reading `0.1.27`, so `main` sat on the released number: the
   post-release gate went red on the two commits after the tag ("reactor version 0.1.27 is not greater
   than the released 0.1.27"), while the other twelve jobs passed. The reactor and all seven module poms
-  now read `0.1.28-SNAPSHOT`.
+  now read `0.1.28-SNAPSHOT` until this release closed them at `0.1.28`.
+- **The vendored contract snapshot moves to v1.32.0.** The snapshot now carries the
+  `audit-chain-anchor` vector and its schema. `AnchorVectorTest` replays the five-key signed subset's
+  exact bytes and digest, the six-state tail comparison, each record's digest fact, and the closed
+  status vocabulary against `ChainAnchorService`; signature verdicts stay with a consumer that has a
+  verifier — the anchor CLI above.
+- **The local release build starts from a clean tree.** `target/` can still hold jars from earlier
+  0.1.x versions built under an older contract pin, and `check-jar-contract-version.sh` reads every
+  jar under a module's `target/`. The gate's release package step now runs `clean package`, so it
+  reads only the jars this build produced; a fresh CI checkout never had the problem.
 
 **中文**
 
@@ -44,12 +64,27 @@ Each version is written in two blocks — English first, then Chinese — marked
   `sm2` 段时为 `not-checked`（2）。该命令不签名、不发布、不做链尾对照，也不加路由。契约向量的
   `payload` 与 `compare` 用例由 `AnchorVectorTest` 重放；新增的 `AnchorVerifyVectorTest` 用这个 CLI
   重放它的 `record` 与 `signature` 结论。
+- **发布门禁的收尾行写明它没验什么。** 汇总多出第三个数 —— 没跑的维度 —— 并拆成「凭据缺失」与「条件
+  不满足」两类，逐道点名；同时从 Conformance 的输出里读回 surefire 的 skipped 数与跳过的测试类，被跳过
+  的测试不再被当成验过；`mvn verify` 根本没跑到测试时，这一项报「未验」，而不是报零跳过。
+- **CI 会跑受 PostgreSQL 守卫的类。** 新增 `postgres-guarded` job，在 PostgreSQL 17 上跑
+  `ReadFaceTenantIsolationTest` 与 `ClaimReleaseCrossProcessTest`，每个类各用一个数据库，并把 surefire
+  报告读回来，让被跳过的类在这个 job 里失败而不是把构建染绿；`postgres-dialect` 改调同一个
+  `scripts/check-surefire-ran.sh`，删掉内联的那份。`docs/verification-and-skipped-tests.md` 说明门禁的
+  「道门未验」与「测试跳过」两个数各装了什么，两份 README 都加了指针。
 
 ### 变更
 
 - **开发线在 v0.1.27 之后开于 `0.1.28-SNAPSHOT`。** tag 于 2026-12-29 打在 `6f6a343`，但 reactor 仍写着
   `0.1.27`，`main` 停在已发布号上：发布后门禁在 tag 之后的两笔提交上判红（「reactor 版本 0.1.27 不高于
-  已发布的 0.1.27」），其余十二个 job 均通过。现 reactor 与全部七个模块 pom 都是 `0.1.28-SNAPSHOT`。
+  已发布的 0.1.27」），其余十二个 job 均通过。reactor 与全部七个模块 pom 在发布前读 `0.1.28-SNAPSHOT`，
+  由本次发布收在 `0.1.28`。
+- **vendored 契约快照抬到 v1.32.0。** 快照现在带着 `audit-chain-anchor` 的向量与 schema。
+  `AnchorVectorTest` 对 `ChainAnchorService` 重放五键可签名子集的精确字节与摘要、六状态链尾对照、每条
+  记录的摘要事实，以及封闭状态词表；验签结论留给持有验证器的消费方 —— 即上面的锚 CLI。
+- **本机发布构建从干净状态开始。** `target/` 里可能还留着按旧契约 pin 构建的其它 0.1.x 版本的 jar，而
+  `check-jar-contract-version.sh` 会读一个模块 `target/` 下的每个 jar。门禁里的发布打包步骤现在跑
+  `clean package`，只读本次构建产出的 jar；新鲜的 CI 检出从来没有这个问题。
 
 ## [0.1.27] - 2026-12-29
 
