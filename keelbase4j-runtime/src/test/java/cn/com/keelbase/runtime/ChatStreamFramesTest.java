@@ -74,7 +74,22 @@ class ChatStreamFramesTest {
                 @Override
                 public ChatReply reply(String message, List<ChatTurn> history, ExecutionOutcome outcome,
                                        Consumer<String> onDelta) {
-                    List.of("Done", " — the turn", " ran.").forEach(onDelta);
+                    // A pause between pieces, because the grain alone does not prove a stream. Sent
+                    // from the request thread before Spring initializes the emitter, every frame is
+                    // held and replayed at the end — and a test that only counts frames cannot tell the
+                    // two apart. This one can: the pauses show up as arrival gaps, or they do not.
+                    //
+                    // 片与片之间停一下，因为**颗粒本身证明不了流**：在 Spring 初始化 emitter 之前从请求线程
+                    // 发出的每一帧都会被攒住、在结尾重放 —— 只数帧数的测试分不出两者。这条能：停顿会变成
+                    // 到达间隔，或者不会。
+                    for (String piece : List.of("Done", " — the turn", " ran.")) {
+                        try {
+                            Thread.sleep(200);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                        onDelta.accept(piece);
+                    }
                     return new ChatReply("Done — the turn ran.", "piecewise", "none");
                 }
             };
@@ -91,12 +106,21 @@ class ChatStreamFramesTest {
     @Timeout(20)
     void theReplyArrivesOneFramePerPiece() throws Exception {
         List<Map<String, Object>> events = new ArrayList<>();
+        List<Long> textArrivals = new ArrayList<>();
+        long started = System.nanoTime();
+        long doneAt = -1;
         try (BufferedReader reader = openStream("alice", "你好")) {
             String line;
             while ((line = reader.readLine()) != null) {
                 Map<String, Object> event = readEvent(line);
                 if (event != null) {
                     events.add(event);
+                    long at = (System.nanoTime() - started) / 1_000_000L;
+                    if ("text".equals(event.get("type"))) {
+                        textArrivals.add(at);
+                    } else if ("done".equals(event.get("type"))) {
+                        doneAt = at;
+                    }
                 }
             }
         }
@@ -110,6 +134,24 @@ class ChatStreamFramesTest {
         //
         // 每一帧都拿冻结的事件集来量，与单帧那个回合**完全一样**：变的是颗粒，不是形状。
         events.forEach(event -> WireSchemas.assertConformsTo(event, "sse-event"));
+
+        // The arrival times, which is what a "stream" actually claims. The replier pauses 200ms
+        // between pieces, so the first and last frames must be at least that far apart — on the
+        // request thread they arrived in one burst after the turn, and this assertion is the one that
+        // failed then. The threshold is well under 600ms so a slow machine does not misread as a
+        // replayed stream.
+        //
+        // 到达时刻 —— 这才是「流」真正声称的东西。replier 每片之间停 200ms，所以首末帧至少要隔开这么远 ——
+        // 跑在请求线程上时它们是在回合之后一次到达的，那时失败的就是这条断言。阈值远低于 600ms，慢机器不会被
+        // 误判成「重放」。
+        assertEquals(3, textArrivals.size(), "three text frames, timed: " + textArrivals);
+        long span = textArrivals.get(2) - textArrivals.get(0);
+        assertTrue(span >= 150,
+                "the frames must arrive as they are written, not replayed at the end; first-to-last was "
+                        + span + "ms, arrivals " + textArrivals);
+        assertTrue(doneAt - textArrivals.get(0) >= 150,
+                "the turn's closing event must also be that far behind the first frame; done at "
+                        + doneAt + "ms, first frame at " + textArrivals.get(0) + "ms");
     }
 
     private BufferedReader openStream(String user, String message) throws Exception {

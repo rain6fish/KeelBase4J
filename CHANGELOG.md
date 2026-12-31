@@ -10,6 +10,36 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
+## [Unreleased]
+
+**English**
+
+### Fixed
+
+- **The streamed reply now reaches the caller while the turn is still running.** `0.1.28` produced the
+  reply as several `text` frames but handed all of them over only after the turn had finished:
+  `open()` ran the whole turn on the request thread before returning the emitter, and Spring's
+  `ResponseBodyEmitter` holds every `send` made before `initialize()` in `earlySendAttempts` and
+  replays them once the controller returns. Against a real model the difference is not subtle — 610
+  frames arrived within 4 ms of each other, all at the end, and `tool_start` was held back with them
+  even though it is produced before the first word. `open()` now returns immediately and runs the turn
+  on a bounded executor, sending each frame from the callback; the stream marks itself gone on the
+  first refused frame, releases its watcher exactly once, and leaves the confirmation path waiting
+  across requests as before. The same measurement now reads 757 frames spanning 3302 ms. The
+  generator's stream template carries the same arrangement.
+
+**中文**
+
+### 修复
+
+- **流式回复现在在回合还在跑的时候就已经到达调用方。** `0.1.28` 把回复拆成了多个 `text` 帧，但它们是
+  在回合结束之后才一起交出去的：`open()` 在请求线程里跑完整个回合才返回 emitter，而 Spring 的
+  `ResponseBodyEmitter` 会把 `initialize()` 之前的每一次 `send` 都攒在 `earlySendAttempts` 里，等控制器
+  返回后一次性重放。在真模型上这个差别并不细微 —— 610 帧在 4 毫秒之内一起到达、全在末尾，连 `tool_start`
+  都被一起压到了那里，尽管它是在第一个字之前就产生的。现在 `open()` 立即返回，回合跑在有界执行器上，
+  每片从回调里发出；流在第一次被拒的帧上标记自己已断，watcher 只释放一次，确认那条路照旧跨请求等待。
+  同一次测量现在读到 757 帧、跨度 3302 毫秒。生成器的流式模板带着同一套安排。
+
 ## [0.1.28] - 2026-12-31
 
 **English**

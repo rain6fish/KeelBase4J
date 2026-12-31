@@ -3241,10 +3241,13 @@ public class JavaGenerator {
                 import cn.com.keelbase.protocol.ConfirmationLifecycle;
                 import java.util.LinkedHashMap;
                 import java.util.Map;
+                import java.util.concurrent.ExecutorService;
+                import java.util.concurrent.RejectedExecutionException;
                 import java.util.concurrent.ScheduledExecutorService;
                 import java.util.concurrent.ScheduledFuture;
                 import java.util.concurrent.TimeUnit;
                 import java.util.concurrent.atomic.AtomicBoolean;
+                import org.springframework.beans.factory.annotation.Qualifier;
                 import org.springframework.beans.factory.annotation.Value;
                 import org.springframework.http.HttpStatus;
                 import org.springframework.http.MediaType;
@@ -3287,17 +3290,20 @@ public class JavaGenerator {
                     private final ConfirmationWatchers watchers;
                     private final ToolRegistry tools;
                     private final ScheduledExecutorService scheduler;
+                    private final ExecutorService turnExecutor;
                     private final long waitMillis;
 
                     public ChatStreamController(IdentityResolver identities, ChatTurnService turns,
                                                 ConfirmationWatchers watchers, ToolRegistry tools,
                                                 ScheduledExecutorService scheduler,
+                                                @Qualifier("chatStreamTurns") ExecutorService turnExecutor,
                                                 @Value("${keelbase.chat.stream-wait-ms:0}") long configuredWait) {
                         this.identities = identities;
                         this.turns = turns;
                         this.watchers = watchers;
                         this.tools = tools;
                         this.scheduler = scheduler;
+                        this.turnExecutor = turnExecutor;
                         // How long a stream waits for a decision. Zero means the contract's own window —
                         // the same constant the confirmation vocabulary is built on, taken from the protocol
                         // library rather than restated here.
@@ -3342,6 +3348,27 @@ public class JavaGenerator {
                     private SseEmitter open(Map<String, Object> body, Principal principal) {
                         SseEmitter emitter = new SseEmitter(waitMillis + TIMEOUT_SLACK_MILLIS);
                         AtomicBoolean gone = new AtomicBoolean();
+                        // The turn runs off the request thread: the emitter is initialized only after
+                        // this handler returns, and frames sent before that are held and replayed in
+                        // one burst at the end.
+                        //
+                        // 回合跑在请求线程**之外**：emitter 要等本方法返回才初始化，在那之前发出的帧会被
+                        // 攒住、在结尾一次性重放。
+                        emitter.onError(failure -> gone.set(true));
+                        try {
+                            turnExecutor.execute(() -> report(emitter, gone, body, principal));
+                        } catch (RejectedExecutionException refused) {
+                            // Bounded pool: a refused turn ends the stream with an error rather than
+                            // running on the request thread, which would replay every frame.
+                            //
+                            // 池有界：被拒的回合就此结束这条流并报错，而不是挪回请求线程、把每一帧变成回放。
+                            emitter.completeWithError(refused);
+                        }
+                        return emitter;
+                    }
+
+                    private void report(SseEmitter emitter, AtomicBoolean gone, Map<String, Object> body,
+                                        Principal principal) {
                         try {
                             String message = body.get("message") == null ? "" : String.valueOf(body.get("message"));
                             ChatTurnService.Turn turn = turns.run(
@@ -3362,7 +3389,7 @@ public class JavaGenerator {
                                 // 调用方在作答途中挂断了。回合已经跑完、会话记录里也有它的回复 —— 这正是允许帧
                                 // 失败的理由 —— 但收尾的事件已经无人可发。
                                 emitter.complete();
-                                return emitter;
+                                return;
                             }
 
                             // The reply has already gone out as its own `text` frames, one per piece the
@@ -3372,21 +3399,32 @@ public class JavaGenerator {
                             Map<String, Object> outcome = turn.outcome();
                             if (outcome != null && "pending_confirmation".equals(outcome.get("status"))) {
                                 send(emitter, "confirmation_request", Map.of("confirmation", confirmation(turn)));
-                                awaitDecision(emitter, String.valueOf(outcome.get("token")), turn);
-                                return emitter;
+                                awaitDecision(emitter, String.valueOf(outcome.get("token")), turn, gone);
+                                return;
                             }
                             finish(emitter, turn);
                         } catch (RuntimeException e) {
                             emitter.completeWithError(e);
                         }
-                        return emitter;
                     }
 
                     /**
                      * Hold the stream open until somebody decides, then report and close. Registered against
                      * the token, so the decision can arrive on a different request — which is the point.
                      */
-                    private void awaitDecision(SseEmitter emitter, String token, ChatTurnService.Turn turn) {
+                    private void awaitDecision(SseEmitter emitter, String token, ChatTurnService.Turn turn,
+                                               AtomicBoolean gone) {
+                        // The reader may already be gone: the emitter is initialized before this turn
+                        // reports, so a hang-up can land before there is any callback to notice it.
+                        // The early callback in open() marks it; a watcher registered on a dead stream
+                        // would otherwise sit until the wait expires.
+                        //
+                        // 读者可能**已经**走了：emitter 在本回合报告之前就已初始化，挂断可能落在任何能察觉它的
+                        // 回调存在之前。open() 里那道早登记的回调把它标下来；否则给一条已死的流挂上的 watcher
+                        // 会一直坐到等待过期。
+                        if (gone.get()) {
+                            return;
+                        }
                         watchers.watch(token,
                                 decision -> {
                                     send(emitter, "confirmation_decision",
@@ -3409,13 +3447,30 @@ public class JavaGenerator {
                         ScheduledFuture<?> expiry =
                                 scheduler.schedule(() -> watchers.expired(token), waitMillis, TimeUnit.MILLISECONDS);
 
+                        AtomicBoolean released = new AtomicBoolean();
                         Runnable release = () -> {
-                            watchers.stop(token);
-                            expiry.cancel(false);
+                            if (released.compareAndSet(false, true)) {
+                                watchers.stop(token);
+                                expiry.cancel(false);
+                            }
                         };
                         emitter.onCompletion(release);
-                        emitter.onError(disconnected -> release.run());
-                        emitter.onTimeout(release);
+                        emitter.onError(disconnected -> {
+                            gone.set(true);
+                            release.run();
+                        });
+                        emitter.onTimeout(() -> {
+                            gone.set(true);
+                            release.run();
+                        });
+                        // A hang-up between the check above and these registrations is caught by the
+                        // early callback; stopping here keeps the watcher from outliving the reader.
+                        //
+                        // 上面那次检查与这里之间发生的挂断由早登记的回调接住；在这里停掉 watcher，它才不会比读者
+                        // 活得更久。
+                        if (gone.get()) {
+                            release.run();
+                        }
                     }
 
                     private void finish(SseEmitter emitter, ChatTurnService.Turn turn) {
@@ -3516,8 +3571,12 @@ public class JavaGenerator {
         return """
                 package %s.web;
 
+                import java.util.concurrent.ArrayBlockingQueue;
+                import java.util.concurrent.ExecutorService;
                 import java.util.concurrent.Executors;
                 import java.util.concurrent.ScheduledExecutorService;
+                import java.util.concurrent.ThreadPoolExecutor;
+                import java.util.concurrent.TimeUnit;
                 import org.springframework.context.annotation.Bean;
                 import org.springframework.context.annotation.Configuration;
 
@@ -3533,6 +3592,31 @@ public class JavaGenerator {
                             thread.setDaemon(true);
                             return thread;
                         });
+                    }
+
+                    /**
+                     * Where a stream's turn runs. Separate from the scheduler above, because a turn can
+                     * block for a whole model answer while that scheduler still has waits to fire.
+                     *
+                     * <p>Bounded on purpose: eight threads and a queue of 64. A turn can block for a
+                     * whole answer, so an unbounded pool would turn a slow provider into an unbounded
+                     * number of threads; past the bound the controller ends that stream with an error.
+                     *
+                     * 流的一个回合跑在哪里。与上面的调度器**分开**：回合可能占着一整段模型作答的时间，而
+                     * 那个调度器还有等待要触发。
+                     *
+                     * <p>刻意有界：8 条线程、队列 64。一个回合可能为整段作答阻塞，无界池会把「供应商慢」放大成
+                     * **无界线程数**；超过上界时由控制器结束那条流并报错。
+                     */
+                    @Bean(name = "chatStreamTurns", destroyMethod = "shutdown")
+                    public ExecutorService chatStreamTurns() {
+                        return new ThreadPoolExecutor(8, 8, 60L, TimeUnit.SECONDS,
+                                new ArrayBlockingQueue<>(64),
+                                runnable -> {
+                                    Thread thread = new Thread(runnable, "chat-stream-turn");
+                                    thread.setDaemon(true);
+                                    return thread;
+                                });
                     }
                 }
                 """.formatted(pkg);

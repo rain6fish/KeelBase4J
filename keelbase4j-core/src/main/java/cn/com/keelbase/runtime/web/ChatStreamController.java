@@ -12,8 +12,11 @@ import cn.com.keelbase.runtime.tool.ToolRegistry;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.TaskScheduler;
@@ -56,17 +59,20 @@ public class ChatStreamController {
     private final ConfirmationWatchers watchers;
     private final ToolRegistry tools;
     private final TaskScheduler scheduler;
+    private final ExecutorService turnExecutor;
     private final long waitMillis;
 
     public ChatStreamController(CurrentPrincipal principals, ChatTurnService turns,
                                 ConfirmationWatchers watchers, ToolRegistry tools,
                                 TaskScheduler scheduler,
+                                @Qualifier("keelBaseStreamTurns") ExecutorService turnExecutor,
                                 @Value("${keelbase.chat.stream-wait-ms:0}") long configuredWait) {
         this.principals = principals;
         this.turns = turns;
         this.watchers = watchers;
         this.tools = tools;
         this.scheduler = scheduler;
+        this.turnExecutor = turnExecutor;
         // How long a stream waits for a decision: the confirmation's own in-conversation window. A
         // deployment may shorten it (a test does); zero means "the contract's".
         this.waitMillis = configuredWait > 0 ? configuredWait : ConfirmationLifecycle.DEFAULT_TTL_MILLIS;
@@ -96,6 +102,40 @@ public class ChatStreamController {
     private SseEmitter open(ChatRequest request, Principal principal) {
         SseEmitter emitter = new SseEmitter(waitMillis + TIMEOUT_SLACK_MILLIS);
         AtomicBoolean gone = new AtomicBoolean();
+        // The turn runs off the request thread because the emitter is only initialized once this
+        // handler returns. A frame sent before that is not written: it waits in the emitter's
+        // early-send buffer and is replayed in one burst at the end — a stream in shape and a replay
+        // in fact. Measured on a real model before this: 610 frames, all arriving in the same 4ms.
+        //
+        // 回合跑在请求线程**之外**，因为 emitter 要等本方法返回才初始化。在那之前发出的帧**写不出去**：
+        // 它们停在 emitter 的「早发缓冲」里，结尾一次性重放 —— 形状上是流、事实上是回放。改之前真模型实测：
+        // 610 帧，全部落在同一 4ms 内到达。
+        //
+        // Registered before the turn starts, so a caller that hangs up during the answer is known to
+        // be gone by the time a confirmation wait would try to register a watcher on the dead stream.
+        //
+        // 在回合开始**之前**登记，好让「作答途中挂断」这件事在确认等待要给一条已死的流挂上 watcher 之前，
+        // 就已经被知道。
+        emitter.onError(failure -> gone.set(true));
+        try {
+            turnExecutor.execute(() -> report(emitter, gone, request, principal));
+        } catch (RejectedExecutionException refused) {
+            // The pool is bounded on purpose. A refused turn ends this stream with an error rather
+            // than running the turn on the request thread — that would put the replay back.
+            //
+            // 池刻意有界。被拒的回合就此结束这条流并报错，而不是把回合挪回请求线程 —— 那会把「结尾重放」请回来。
+            emitter.completeWithError(refused);
+        }
+        return emitter;
+    }
+
+    /**
+     * The turn itself, reported as it happens. Runs on the stream's own executor — never on the
+     * request thread — for the reason given at the call site.
+     *
+     * 回合本身，边跑边报。跑在流自己的执行器上 —— 绝不在请求线程 —— 理由见调用处。
+     */
+    private void report(SseEmitter emitter, AtomicBoolean gone, ChatRequest request, Principal principal) {
         try {
             ChatTurnService.Turn turn = turns.run(
                     request.message(), request.targetId(), request.conversationId(), principal,
@@ -111,7 +151,7 @@ public class ChatStreamController {
                 // 调用方在作答途中挂断了。回合本身已经跑完、会话记录里也有它的回复 —— 这正是**允许帧失败**的
                 // 全部理由 —— 但收尾的事件已经无人可发，所以流就在这里结束，而不是对着已经不在的读者报告一个回合。
                 emitter.complete();
-                return emitter;
+                return;
             }
 
             // The reply has already gone out as its own `text` frames, one per piece the replier wrote,
@@ -140,21 +180,32 @@ public class ChatStreamController {
             ExecutionOutcome outcome = turn.outcome();
             if (outcome != null && "pending_confirmation".equals(outcome.status())) {
                 send(emitter, "confirmation_request", Map.of("confirmation", confirmation(turn)));
-                awaitDecision(emitter, outcome.token(), turn);
-                return emitter;
+                awaitDecision(emitter, outcome.token(), turn, gone);
+                return;
             }
             finish(emitter, turn);
         } catch (RuntimeException e) {
             emitter.completeWithError(e);
         }
-        return emitter;
     }
 
     /**
      * Hold the stream open until somebody decides, then report and close. Registered against the
      * token, so the decision can arrive on a different request — which is the whole point.
      */
-    private void awaitDecision(SseEmitter emitter, String token, ChatTurnService.Turn turn) {
+    private void awaitDecision(SseEmitter emitter, String token, ChatTurnService.Turn turn,
+                               AtomicBoolean gone) {
+        // The reader may already be gone: the emitter is initialized before this turn reports, so a
+        // hang-up can land before there is any callback to notice it. The early callback in open()
+        // marks it, and this is where that mark is read — a watcher registered on a dead stream would
+        // sit until the wait expires.
+        //
+        // 读者可能**已经**走了：emitter 在本回合报告之前就已初始化，所以挂断可能落在任何一个能察觉它的
+        // 回调存在之前。open() 里那道早登记的回调把它标下来，这里读那个标记 —— 给一条已死的流挂上的
+        // watcher 会一直坐到等待过期。
+        if (gone.get()) {
+            return;
+        }
         watchers.watch(token,
                 decision -> {
                     send(emitter, "confirmation_decision", Map.of("confirmationDecision", decision));
@@ -175,13 +226,30 @@ public class ChatStreamController {
         ScheduledFuture<?> expiry = scheduler.schedule(
                 () -> watchers.expired(token), Instant.now().plusMillis(waitMillis));
 
+        AtomicBoolean released = new AtomicBoolean();
         Runnable release = () -> {
-            watchers.stop(token);
-            expiry.cancel(false);
+            if (released.compareAndSet(false, true)) {
+                watchers.stop(token);
+                expiry.cancel(false);
+            }
         };
         emitter.onCompletion(release);
-        emitter.onError(disconnected -> release.run());
-        emitter.onTimeout(release);
+        emitter.onError(disconnected -> {
+            gone.set(true);
+            release.run();
+        });
+        emitter.onTimeout(() -> {
+            gone.set(true);
+            release.run();
+        });
+        // Re-checked after the callbacks exist: a hang-up between the check above and this point is
+        // caught by the early callback, and stopping here is what keeps the watcher from outliving it.
+        //
+        // 回调装好之后再查一次：上面那次检查到这里之间发生的挂断由早登记的回调接住，在这里停掉 watcher，
+        // 它才不会比读者活得更久。
+        if (gone.get()) {
+            release.run();
+        }
     }
 
     private void finish(SseEmitter emitter, ChatTurnService.Turn turn) {

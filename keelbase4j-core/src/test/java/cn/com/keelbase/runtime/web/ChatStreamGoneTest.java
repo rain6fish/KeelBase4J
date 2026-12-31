@@ -34,7 +34,7 @@ class ChatStreamGoneTest {
         // reachable from it, which is why they are absent rather than faked.
         //
         // 这里只走发送那道闸；控制器的其余协作者从它那里够不到，所以不给假件、直接留空。
-        ChatStreamController controller = new ChatStreamController(null, null, null, null, null, 0);
+        ChatStreamController controller = new ChatStreamController(null, null, null, null, null, null, 0);
         AtomicBoolean gone = new AtomicBoolean();
         AtomicInteger attempts = new AtomicInteger();
         SseEmitter hungUp = new SseEmitter() {
