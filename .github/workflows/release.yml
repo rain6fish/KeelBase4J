@@ -69,6 +69,26 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The version on the tag must be the version the reactor builds, and it must not be a SNAPSHOT:
+      # Central refuses a release deployment of a `-SNAPSHOT`, and a tag cannot be taken back, so the
+      # wrong pairing burns the tag without publishing anything. Until 0.1.28 this was a step a person
+      # had to remember (a17af22 bumped 0.1.26 to 0.1.27 by hand before tagging); nothing in the job
+      # compared the two numbers. This runs before any build and before the network checks below, and
+      # its own cases run first so the comparison is not trusted with this one until it has passed
+      # them — including the case this exists for, a release tag on a reactor that never left SNAPSHOT.
+      #
+      # tag 上的版本必须是 reactor 构建的版本，且不能是 SNAPSHOT：Central 拒收 `-SNAPSHOT` 的发布部署，
+      # 而 tag 收不回来，配错就白白烧掉一个 tag、什么也发不出去。0.1.28 之前这全凭人记得（a17af22 就是
+      # 手工把 0.1.26 改成 0.1.27 再打 tag），job 里没有任何一步比对这两个号。这一步在任何构建、以及下面
+      # 需要联网的检查之前跑；它先跑自己的用例，通过了才让它判这一次 —— 其中就有它存在的理由那一例：
+      # 发布 tag 打在从未离开 SNAPSHOT 的 reactor 上。
+      - name: The tag name is the version the reactor builds
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          bash scripts/check-tag-version.sh --self-test
+          bash scripts/check-tag-version.sh "$TAG"
+
       # The tag must already be a release: its commit on main, and green in CI.
       # A tag can be cut from a branch commit or from a commit whose CI never ran;
       # either one publishes an artifact that no gate has seen. This fails first.
