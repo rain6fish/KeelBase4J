@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.TaskScheduler;
@@ -94,11 +95,24 @@ public class ChatStreamController {
 
     private SseEmitter open(ChatRequest request, Principal principal) {
         SseEmitter emitter = new SseEmitter(waitMillis + TIMEOUT_SLACK_MILLIS);
+        AtomicBoolean gone = new AtomicBoolean();
         try {
             ChatTurnService.Turn turn = turns.run(
                     request.message(), request.targetId(), request.conversationId(), principal,
-                    plan -> send(emitter, "tool_start", Map.of("toolStart", toolStart(plan))),
-                    delta -> send(emitter, "text", Map.of("content", delta)));
+                    plan -> sendUnlessGone(emitter, gone, "tool_start", Map.of("toolStart", toolStart(plan))),
+                    delta -> sendUnlessGone(emitter, gone, "text", Map.of("content", delta)));
+
+            if (gone.get()) {
+                // The caller hung up mid-answer. The turn itself finished and the transcript has its
+                // reply — that is the whole reason a frame is allowed to fail — but there is nobody left
+                // to send the closing events to, so the stream ends here instead of reporting a turn to
+                // a reader that is no longer there.
+                //
+                // 调用方在作答途中挂断了。回合本身已经跑完、会话记录里也有它的回复 —— 这正是**允许帧失败**的
+                // 全部理由 —— 但收尾的事件已经无人可发，所以流就在这里结束，而不是对着已经不在的读者报告一个回合。
+                emitter.complete();
+                return emitter;
+            }
 
             // The reply has already gone out as its own `text` frames, one per piece the replier wrote,
             // and the frozen order is unchanged: `tool_start` was sent before the first piece, and the
@@ -262,6 +276,31 @@ public class ChatStreamController {
         // `/ai/my/confirmations` 对这些行一直报的就是 `immediate`。
         confirmation.put("mode", "immediate");
         return confirmation;
+    }
+
+    /**
+     * One event for a caller who may have hung up since the last one.
+     *
+     * <p>A refused write must not travel back into the turn. The reply reaches the transcript after the
+     * replier returns, so an exception raised here would cost the caller a reply that had already been
+     * produced — for a write, a result nobody will ever see. A failed send therefore stops the frames
+     * and nothing else: the turn runs to its end, exactly as it did when every event was sent after it.
+     *
+     * 发给一个可能在上一条之后已经挂断的调用方。
+     *
+     * <p>被拒的写**不能**顺着调用栈回到回合内部。回复是在 replier 返回**之后**才写进会话记录的，这里抛出的
+     * 异常会让一次**已经产出**的回复丢掉 —— 对一次写来说，就是结果到了无人处。所以发送失败只让帧停下、别的
+     * 都不变：回合照常跑到结尾，与「所有事件都在它结束之后才发」时完全一样。
+     */
+    void sendUnlessGone(SseEmitter emitter, AtomicBoolean gone, String type, Map<String, Object> payload) {
+        if (gone.get()) {
+            return;
+        }
+        try {
+            send(emitter, type, payload);
+        } catch (RuntimeException clientGone) {
+            gone.set(true);
+        }
     }
 
     /**

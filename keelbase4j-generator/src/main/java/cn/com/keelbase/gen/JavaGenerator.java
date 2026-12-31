@@ -3244,6 +3244,7 @@ public class JavaGenerator {
                 import java.util.concurrent.ScheduledExecutorService;
                 import java.util.concurrent.ScheduledFuture;
                 import java.util.concurrent.TimeUnit;
+                import java.util.concurrent.atomic.AtomicBoolean;
                 import org.springframework.beans.factory.annotation.Value;
                 import org.springframework.http.HttpStatus;
                 import org.springframework.http.MediaType;
@@ -3340,6 +3341,7 @@ public class JavaGenerator {
 
                     private SseEmitter open(Map<String, Object> body, Principal principal) {
                         SseEmitter emitter = new SseEmitter(waitMillis + TIMEOUT_SLACK_MILLIS);
+                        AtomicBoolean gone = new AtomicBoolean();
                         try {
                             String message = body.get("message") == null ? "" : String.valueOf(body.get("message"));
                             ChatTurnService.Turn turn = turns.run(
@@ -3348,8 +3350,20 @@ public class JavaGenerator {
                                     body.get("conversationId") == null
                                             ? null : String.valueOf(body.get("conversationId")),
                                     principal,
-                                    plan -> send(emitter, "tool_start", Map.of("toolStart", toolStart(plan))),
-                                    delta -> send(emitter, "text", Map.of("content", delta)));
+                                    plan -> sendUnlessGone(emitter, gone, "tool_start",
+                                            Map.of("toolStart", toolStart(plan))),
+                                    delta -> sendUnlessGone(emitter, gone, "text", Map.of("content", delta)));
+
+                            if (gone.get()) {
+                                // The caller hung up mid-answer. The turn finished and the transcript
+                                // has its reply — the reason a frame is allowed to fail — but there is
+                                // nobody left to send the closing events to.
+                                //
+                                // 调用方在作答途中挂断了。回合已经跑完、会话记录里也有它的回复 —— 这正是允许帧
+                                // 失败的理由 —— 但收尾的事件已经无人可发。
+                                emitter.complete();
+                                return emitter;
+                            }
 
                             // The reply has already gone out as its own `text` frames, one per piece the
                             // replier wrote. The frozen order is unchanged — `tool_start` was sent before
@@ -3442,6 +3456,33 @@ public class JavaGenerator {
                                 Boolean.TRUE.equals(turn.outcome().get("requiresApproval"))
                                         ? "approval" : "immediate");
                         return confirmation;
+                    }
+
+                    /**
+                     * One event for a caller who may have hung up since the last one.
+                     *
+                     * <p>A refused write must not travel back into the turn: the reply reaches the
+                     * transcript after the replier returns, so an exception raised here would cost the
+                     * caller a reply that had already been produced. A failed send therefore stops the
+                     * frames and nothing else — the turn runs to its end, as it did when every event was
+                     * sent after it.
+                     *
+                     * 发给一个可能在上一条之后已经挂断的调用方。
+                     *
+                     * <p>被拒的写**不能**顺着调用栈回到回合内部：回复是在 replier 返回**之后**才写进会话记录的，
+                     * 这里抛出的异常会让一次**已经产出**的回复丢掉。所以发送失败只让帧停下、别的都不变 —— 回合
+                     * 照常跑到结尾，与「所有事件都在它结束之后才发」时一样。
+                     */
+                    private void sendUnlessGone(SseEmitter emitter, AtomicBoolean gone, String type,
+                                                Map<String, Object> payload) {
+                        if (gone.get()) {
+                            return;
+                        }
+                        try {
+                            send(emitter, type, payload);
+                        } catch (RuntimeException clientGone) {
+                            gone.set(true);
+                        }
                     }
 
                     /**

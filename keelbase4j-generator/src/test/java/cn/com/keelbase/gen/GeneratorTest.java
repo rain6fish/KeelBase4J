@@ -490,8 +490,12 @@ class GeneratorTest {
                 "and the one an administrator is sent to");
         assertTrue(stream.contains("principal.isManager()"),
                 "the management path is gated by the role, not by a second assistant");
-        for (String event : List.of("tool_start", "text", "confirmation_request",
-                "confirmation_decision", "tool_end", "done")) {
+        assertTrue(stream.contains("sendUnlessGone(emitter, gone, \"tool_start\""),
+                "the console renders 'tool_start', through the send that survives a caller hanging up");
+        assertTrue(stream.contains("sendUnlessGone(emitter, gone, \"text\""),
+                "and 'text', one frame per piece");
+        for (String event : List.of("confirmation_request", "confirmation_decision",
+                "tool_end", "done")) {
             assertTrue(stream.contains("send(emitter, \"" + event + "\""),
                     "the console renders '" + event + "'");
         }
@@ -501,10 +505,17 @@ class GeneratorTest {
         //
         // 回复的颗粒：replier 写几片就发几帧，且**先报步骤、后发第一片**，冻结的次序才成立。一个把回复攒起来
         // 一次发完的生成物，上面那些事件名检查**照样全过**。
-        assertTrue(stream.contains("delta -> send(emitter, \"text\", Map.of(\"content\", delta))"),
+        assertTrue(stream.contains(
+                        "delta -> sendUnlessGone(emitter, gone, \"text\", Map.of(\"content\", delta))"),
                 "the reply is reported piece by piece");
-        assertTrue(stream.contains("plan -> send(emitter, \"tool_start\""),
+        assertTrue(stream.contains("plan -> sendUnlessGone(emitter, gone, \"tool_start\""),
                 "and the step is reported before the first piece");
+        // A caller who hung up must stop the frames, not the turn: the reply is written to the
+        // transcript after the replier returns, so a send that threw would lose it.
+        //
+        // 挂断的调用方**停下的是帧，不是回合**：回复在 replier 返回之后才写进会话记录，一个会抛的发送会让它丢掉。
+        assertTrue(stream.contains("catch (RuntimeException clientGone)"),
+                "a send that fails stops the frames and leaves the turn to finish");
         assertTrue(stream.contains("watchers.watch("), "the stream waits on the token a decision arrives by");
         assertTrue(stream.contains("watchers.expired(token)"),
                 "and its wait has a deadline of its own, ahead of the connection's");
