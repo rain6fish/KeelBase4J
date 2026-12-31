@@ -49,6 +49,20 @@ public class CoverageProperties {
      */
     private boolean externalWriteTargetWithoutStatusQuery;
 
+    /**
+     * The deployment has signed an audit-chain anchor with its own key and published it outside this
+     * runtime's trust domain (object storage, a customer portal, or an RFC3161 TSA). This is the
+     * deployment's declaration, not something the runtime can verify: publication and receiver
+     * independence are the deployer's obligation, and no process on the operator's side can observe
+     * them. The default is false — without the declaration the chain-tail gap stays applicable and
+     * the runtime claims nothing.
+     *
+     * 部署方已用自己的密钥签过审计链尾锚、并把它发布到本运行时的信任域之外（对象存储、客户门户，或
+     * RFC3161 TSA）。这是**部署方的声明**，不是运行时能核实的事实：发布与接收方的独立性属部署方义务，
+     * 运维侧的任何进程都观察不到它们。默认 false —— 没有这份声明，链尾缺口继续适用，运行时不做任何声称。
+     */
+    private boolean packageHasExternalAnchor;
+
     public String getHost() {
         return host;
     }
@@ -95,5 +109,13 @@ public class CoverageProperties {
 
     public void setExternalWriteTargetWithoutStatusQuery(boolean externalWriteTargetWithoutStatusQuery) {
         this.externalWriteTargetWithoutStatusQuery = externalWriteTargetWithoutStatusQuery;
+    }
+
+    public boolean isPackageHasExternalAnchor() {
+        return packageHasExternalAnchor;
+    }
+
+    public void setPackageHasExternalAnchor(boolean packageHasExternalAnchor) {
+        this.packageHasExternalAnchor = packageHasExternalAnchor;
     }
 }

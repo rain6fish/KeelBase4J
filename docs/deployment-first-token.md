@@ -82,7 +82,10 @@ receive it. The other two commands are `tail` (print the current tails)
 and `compare` with `-Dkeelbase.anchor.known=<a previously produced payload or signed anchor>` (say
 whether that tail is still present); `-Dkeelbase.anchor.exit=true` turns the answer into a process
 exit code (0 clean, 1 a negative comparison, 2 usage). Signing, publishing and key custody remain the
-deployer's obligation — an anchor kept on the host it describes proves nothing.
+deployer's obligation — an anchor kept on the host it describes proves nothing. Once you have
+published one, declare it (`keelbase.coverage.package-has-external-anchor=true`, §8) so the coverage
+statement stops carrying the chain-tail gap; the runtime records that declaration and does not verify
+the publication.
 
 ## 8. The coverage statement this deployment can answer
 
@@ -104,6 +107,12 @@ With those set, a host deployment's statement declares `host-write-not-in-same-t
 when the host has its own AI path — `host-ai-path-not-governed`. The delivery acceptance form must
 carry the applicable gap ids from this statement; an acceptance form that cannot be read for its
 coverage is not a completed delivery.
+
+One fact is not host-shaped and is declared the same way: `package-has-external-anchor` (default
+`false`). Set it only after you have signed the chain-tail anchor with your own key and published it
+outside your trust domain; the runtime records the declaration — it cannot observe publication or
+receiver independence — and `chain-tail-deletion` then stops applying. Treat it as a declaration,
+not a check.
 
 ---
 
@@ -198,6 +207,10 @@ vendored 的登记表，不是这一页写的。
 | `host` | `none` | `yudao` 或 `ruoyi` |
 | `host-owns-business-write` | `false` | 业务那一行由**宿主**写、不由运行时写时为 `true` |
 | `host-own-ai-path` | `false` | 宿主有自己的一条 AI 路径时为 `true` |
+
+还有一条与宿主无关、同样在 `keelbase.coverage.*` 下声明的事实：`package-has-external-anchor`（默认 `false`）。**在你用自己的
+密钥签过链尾锚、并把它发布到信任域之外以后**才置 `true`；运行时只记录这份声明 —— 它观察不到发布，也观察
+不到接收方的独立性 —— 此后 `chain-tail-deletion` 缺口不再适用。把它当成一个声明，而不是一道校验。
 
 设好之后，宿主部署的声明会带上 `host-write-not-in-same-transaction`；宿主另有自己的 AI 路径时还要带上
 `host-ai-path-not-governed`。交付验收单必须携带这份声明里**实际适用**的缺口 id；一份读不到覆盖声明的

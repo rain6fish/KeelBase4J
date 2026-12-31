@@ -27,9 +27,10 @@ import org.springframework.stereotype.Component;
  * and the governance policy. Scope facts (`packageHas…`) are counted from the rows in the window,
  * because "does this period contain an effect whose change was never captured" is not answerable
  * from configuration. Two facts are deliberately answered the same way they are in the reference:
- * `sharedCacheAcrossDeployments` is a deployment declaration, and `packageHasExternalAnchor` is
- * {@code false} because this runtime has no anchor endpoint — a statement says the chain alone is
- * not enough instead of pretending it is.
+ * `sharedCacheAcrossDeployments` is a deployment declaration, and so is `packageHasExternalAnchor` —
+ * this runtime neither signs nor publishes an anchor, so it cannot observe publication; without the
+ * declaration it answers {@code false}, and the statement says the chain alone is not enough instead
+ * of pretending it is.
  *
  * <p>为某个口径组装覆盖声明 —— 「读了什么，以及这份读法**看不了**什么」。
  *
@@ -38,8 +39,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>事实分两半。部署事实（runtime / host / 粒度）读自配置与治理策略。口径事实（`packageHas…`）
  * 从时间窗内的行数点出来，因为「这一期里有没有一次变更没被捕获」不是配置能回答的。两条事实有意与参照实现
- * 同答：`sharedCacheAcrossDeployments` 是部署声明；`packageHasExternalAnchor` 取 {@code false}，
- * 因为本运行时**没有锚端点** —— 声明于是说「光有链不够」，而不是假装够了。
+ * 同答：`sharedCacheAcrossDeployments` 是部署声明；`packageHasExternalAnchor` 同样由部署方声明 ——
+ * 本运行时不签名、不发布锚，故观察不到发布；没有这份声明时它答 {@code false}，声明于是说「光有链不够」，
+ * 而不是假装够了。
  */
 @Component
 public class CoverageService {
@@ -116,7 +118,7 @@ public class CoverageService {
                 properties.isNonDiscreteActionSurfacesExposed());
         facts.put("externalWriteTargetWithoutStatusQuery",
                 properties.isExternalWriteTargetWithoutStatusQuery());
-        facts.put("packageHasExternalAnchor", false);
+        facts.put("packageHasExternalAnchor", properties.isPackageHasExternalAnchor());
         facts.put("packageHasEffectWithoutSnapshot", withoutSnapshot > 0);
         facts.put("packageHasOpenDispute", false);
         facts.put("packageHasStalledRevoke", stalledRevoke > 0);

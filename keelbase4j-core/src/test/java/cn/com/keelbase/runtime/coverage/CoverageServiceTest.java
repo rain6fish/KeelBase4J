@@ -95,6 +95,34 @@ class CoverageServiceTest {
     }
 
     @Test
+    void aDeploymentThatDeclaresAnExternalAnchorDropsTheTailGap() {
+        AuditLogRepository auditLogs = mock(AuditLogRepository.class);
+        SideEffectRepository effects = mock(SideEffectRepository.class);
+        GovernancePolicyStore policy = mock(GovernancePolicyStore.class);
+        when(policy.granularity()).thenReturn("all");
+        when(auditLogs.count(any(Specification.class))).thenReturn(0L, 0L);
+        when(effects.count(any(Specification.class))).thenReturn(0L, 0L, 0L);
+
+        CoverageProperties properties = new CoverageProperties();
+        properties.setPackageHasExternalAnchor(true);
+
+        CoverageStatement declared = new CoverageService(
+                auditLogs, effects, policy, properties, new CoverageGaps())
+                .forScope(SINCE, UNTIL, null);
+        assertTrue(declared.gaps().stream()
+                        .noneMatch(gap -> "chain-tail-deletion".equals(gap.id())),
+                "a deployment that declares an out-of-domain anchor drops the tail gap: "
+                        + declared.gaps());
+
+        CoverageStatement undeclared = new CoverageService(
+                auditLogs, effects, policy, new CoverageProperties(), new CoverageGaps())
+                .forScope(SINCE, UNTIL, null);
+        assertTrue(undeclared.gaps().stream()
+                        .anyMatch(gap -> "chain-tail-deletion".equals(gap.id())),
+                "without the declaration the gap stays applicable: " + undeclared.gaps());
+    }
+
+    @Test
     void auditGranularityOffMakesTheChainSourceAbsent() {
         AuditLogRepository auditLogs = mock(AuditLogRepository.class);
         SideEffectRepository effects = mock(SideEffectRepository.class);

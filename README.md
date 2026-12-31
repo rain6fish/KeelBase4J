@@ -277,8 +277,10 @@ Read this section before quoting anything above.
     `-Dkeelbase.anchor.command=payload` prints the record's **signable subset** — five keys, with
     `publishedAt` and `sm2` to be added at publication per the schema — for a deployer to sign and
     publish. An unsigned payload is not evidence: `GET /audit/coverage` keeps reporting
-    the `chain-tail-deletion` gap, which stays applicable until someone outside the trust domain
-    publishes a signed anchor and compares it.
+    the `chain-tail-deletion` gap, which stays applicable until a deployer publishes a signed anchor
+    outside the trust domain and declares it under
+    `keelbase.coverage.package-has-external-anchor` — a declaration the runtime records, not one it
+    verifies.
 
 ---
 
@@ -430,10 +432,12 @@ chain. Second, SM2/SM3 are **not available in the JDK** — on Temurin 17 and 25
 algorithm lookup fails with `NoSuchAlgorithmException` — so any SM2 signing or verification has to use
 an external tool (the verifier here shells out to the host `openssl`) or BouncyCastle, and the
 specification requires the private key to stay outside the container that serves requests. Until a
-signed anchor is published from outside the trust domain and compared, `packageHasExternalAnchor` stays
-`false`, the `chain-tail-deletion` gap stays applicable, and this runtime is a consumer of the protocol
-rather than an implementation of the anchor member. Verification is not publication: the CLI can say a
-record was signed, and only a deployer publishing outside the domain clears the gap.
+deployer publishes a signed anchor from outside the trust domain and declares it under
+`keelbase.coverage.package-has-external-anchor`, `packageHasExternalAnchor` stays `false` — and the
+`chain-tail-deletion` gap stays applicable — and this runtime is a consumer of the protocol rather
+than an implementation of the anchor member. Verification is not publication: the CLI can say a
+record was signed, and clearing the gap takes the deployer's declaration that it published outside
+the domain, which the runtime records without checking.
 
 **`claim_settle` is accepted as a word, not produced as a row.** Contract v1.25.0's `audit-payload`
 v5 adds `claim_settle`, so a settle decision and its refusal can be recorded under their own action
@@ -486,8 +490,10 @@ or keep the destination identity in the tool name.
 `hash`/`prevHash` 列，行是直接写入的，故对那条链做锚没有可锚之物；只有 AI 审计链是真哈希链。其二，
 JDK 内**没有 SM2/SM3** —— Temurin 17 与 25 上所有 `SM3`/`SM2` 算法查找都抛
 `NoSuchAlgorithmException` —— 任何 SM2 签名或验签都必须借助外部工具或 BouncyCastle，而规格要求
-私钥不得进入处理请求的容器。在信任域之外有人发布签名过的锚并做对照之前，`packageHasExternalAnchor`
+私钥不得进入处理请求的容器。在信任域之外有人发布签名过的锚、并在
+`keelbase.coverage.package-has-external-anchor` 下声明之前，`packageHasExternalAnchor`
 保持 `false`、`chain-tail-deletion` 缺口继续适用；本运行时是该协议的消费方，而不是锚成员的实现方。
+声明只被记录，不被核实。
 
 **`claim_settle` 是已接纳的词，不是本仓产出的行。** 契约 v1.25.0 的 `audit-payload` v5 新增
 `claim_settle`，使落定决定及其拒绝能记在自己的动作下，而不是挂在 `claim_release` 下。`AuditAction`
