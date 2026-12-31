@@ -334,8 +334,13 @@ else
   # checking against that reports this repository's snapshot as drifted when nothing here moved.
   # 核的是 **pin**，不是那个克隆当前检出：开发中的克隆通常停在更新的契约版本上，拿它去核会把本仓的快照
   # 报成漂移，而本仓什么都没动。
-  PIN_TMP=$(mktemp -d)
-  trap 'rm -rf "${PIN_TMP:-}"' EXIT
+  # The snapshot is deliberately left behind. A deletion in this body — an EXIT trap included — makes
+  # the whole gate unrunnable during working hours, where the nightly guard denies `rm -r` inside a
+  # script it reads. The scratch directory carries a fixed prefix so one sweep outside 05:00–19:00
+  # removes every one of them.
+  # 这里有意不删。正文里任何一处删除（含 EXIT trap）都会让整份门禁在工作时段跑不起来 —— 守卫会读
+  # 脚本正文并拦下 `rm -r`。临时目录带固定前缀，工作时段之外一次清扫即可全部清掉。
+  PIN_TMP=$(mktemp -d "${TMPDIR:-/tmp}/keelbase4j-gate-pin.XXXXXX")
   if git -C "$CONTRACT_DIR" archive "$PIN_CI" 2>/dev/null | tar -x -C "$PIN_TMP" 2>/dev/null; then
     DRIFT_OUT=$(scripts/sync-vectors.sh --check --contract "$PIN_TMP" --main "$MAIN_REPO_DIR" 2>&1) || true
     if grep -q "vendored snapshot matches its sources" <<<"$DRIFT_OUT"; then
