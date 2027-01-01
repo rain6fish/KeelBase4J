@@ -678,6 +678,25 @@ jobs:
       # 这也正是它能待在这里的原因。
       - name: The generated family section still matches its stamp
         run: node scripts/check-family-block.mjs
+      # The deletion registry. It lives in this job for the same reason the step above does: a static read
+      # of this repository's own files, no Maven, no sibling checkout, no network. What it protects is the
+      # nightly guard's blind spot — the guard follows `bash x.sh` shapes only, so it never reads the
+      # bodies of `scripts/release-gate.sh`'s sub-scripts while the gate runs; this asserts instead that
+      # every recursive delete there names a variable and is registered with a reason.
+      #
+      # 删除登记表。它待在本作业里的理由与上一步相同：只是对本仓自身文件的静态读取，不起 Maven、不需要
+      # 兄弟检出、不联网。它守的是夜间守卫的盲区 —— 守卫只跟 `bash x.sh` 形状，门禁跑起来时从不读
+      # `scripts/release-gate.sh` 那些子脚本的正文；这里改为断言：其中每处递归删除都指向变量、且已登记理由。
+      # The registry's own tests run first, for the reason the steps above give: a check whose failure
+      # modes were never driven is a check nobody can trust to fail. They drive both directions — a
+      # deletion that is not registered, and a registration whose deletion went away.
+      #
+      # 先跑登记表自己的用例，理由同上：一条没人驱动过失败面的检查，是不可信它会失败的。用例两个方向都跑——
+      # 未登记的删除，以及登记项对应的删除已经消失。
+      - name: The deletion registry fails for the reasons it claims to
+        run: node --test scripts/check-gate-deletions.test.mjs
+      - name: Every recursive delete under scripts/ is registered
+        run: node scripts/check-gate-deletions.mjs
 
   host-object-key:
     name: Both object-key gates agree with themselves

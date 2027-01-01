@@ -30,6 +30,10 @@
 #      counted apart from a condition the machine does not meet (no Docker, no sibling checkout) — and
 #      the conformance transcript's surefire totals are read back with their skipped count and the
 #      classes that skipped. A skipped test is not a verified one.
+#  11. every recursive delete under `scripts/` names a variable and is registered with a reason — the
+#      assertion that stands in for the nightly guard on this gate's sub-scripts. The guard follows
+#      `bash x.sh` shapes only, so it never reads those bodies while the gate runs; this is what keeps a
+#      new deletion from becoming invisible there.
 #
 # Five things are deliberately out of the default run, each for a reason rather than for time:
 #   * `demo-golden-path.sh` needs the main repository's Web-Admin-Vue checkout. A gate that depends on a
@@ -95,6 +99,9 @@
 #  10. 收尾汇总写明这次有多少**没验**。每一道没执行的维度都被计数并按原因类别点名 —— 缺凭据（无模型 key）
 #      与机器不满足条件（无 Docker、无兄弟检出）分开计 —— 并从 Conformance 的输出里读回 surefire 的
 #      skipped 数与被跳过的测试类。被跳过的测试不算验过。
+#  11. `scripts/` 下每一处递归删除都指向变量、并在登记表里写明理由 —— 这是夜间守卫在这道门禁子脚本上的
+#      替身断言：守卫只跟 `bash x.sh` 形状，门禁跑起来时从不读那些子脚本的正文，靠这条断言让新加的删除
+#      不至于在那里变成隐形的。
 #
 # 有五件事**有意**不在默认跑，理由各有其理、不是省时间：
 #   * `demo-golden-path.sh` 需要主仓的 Web-Admin-Vue 检出。门禁若依赖相邻仓库的工作树，就会在本就没有它
@@ -368,6 +375,24 @@ if COMMENTS_OUT=$(bash scripts/check-bilingual-comments.sh --strict 2>&1); then
 else
   gate "Comments(双语形状)" fail "check-bilingual-comments --strict"
   echo "── 明细 — 注释门禁输出尾部 ──"; printf '%s\n' "$COMMENTS_OUT" | tail -n 40; echo "── /明细 ──"
+fi
+
+# ── Deletions：scripts/ 的递归删除都指向变量、且已登记 ───────────────────────────
+echo "→ [Deletions] scripts/ 的递归删除都指向变量，且登记了理由"
+# The nightly guard checks a script's body before it runs during working hours, but it reaches this gate's
+# sub-scripts only through `bash x.sh` shapes — `if bash …`, `X=$(bash …)`, a bare `scripts/x.sh` and
+# `out=$(bash "$script")` are none of them, so the whole subtree runs unscanned. The invariant that
+# replaces that scan is asserted here, statically: every recursive delete names a variable, and every
+# (file, target) pair is registered with a reason in `scripts/check-gate-deletions.mjs`.
+# 夜间守卫在工作时段先看脚本正文再放行，但它只能经 `bash x.sh` 这类形状到达本门禁的子脚本 ——
+# `if bash …`、`X=$(bash …)`、裸 `scripts/x.sh`、`out=$(bash "$script")` 一个都不是，于是整棵子树在未被
+# 扫描的情况下执行。替代那次扫描的不变量在此静态断言：每处递归删除都指向变量，且每个 (文件, 目标) 对都在
+# `scripts/check-gate-deletions.mjs` 里登记了理由。
+if DEL_OUT=$(node scripts/check-gate-deletions.mjs 2>&1); then
+  gate "Deletions(scripts/ 的递归删除已登记，目标均为变量)" pass
+else
+  gate "Deletions(scripts/ 的递归删除已登记)" fail "node scripts/check-gate-deletions.mjs"
+  echo "── 明细 — check-gate-deletions 输出尾部 ──"; printf '%s\n' "$DEL_OUT" | tail -n 40; echo "── /明细 ──"
 fi
 
 # ── Generated：生成物是真源码，且真能跑 ───────────────────────────────────────

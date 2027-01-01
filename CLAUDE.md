@@ -29,7 +29,7 @@ This repository only **consumes** both.
 
 ```bash
 bash scripts/release-gate.sh        # 一条命令跑全部确定性验证（本机约 9 分钟），末尾一行 PASS/FAIL 汇总
-                                    # 覆盖：mvn verify · 快照漂移(按 pin) · 双语注释 · 三个生成物 demo · release 发布集合
+                                    # 覆盖：mvn verify · 快照漂移(按 pin) · 双语注释 · 递归删除登记 · 三个生成物 demo · release 发布集合
                                     # LLM_ENV=1 时再加两个适配器 demo（需模型 key）；PG_ENV=1 时再加 PostgreSQL 那条（需 Docker）
                                     # HOST_ENV=1 时再加带类型对象键的单一定义跨仓比对（需 KeelBase-Vue-Pro 检出）
 mvn test                            # 协议一致性 + 生成器 + 运行时 + 适配器
