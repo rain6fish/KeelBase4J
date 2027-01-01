@@ -92,7 +92,8 @@ shipped the execution↔trace linking and its notes omitted it, and a published 
 **发布集合 = reactor**（**不是** per-module 的 `deploy.skip`）：central-publishing 插件会把**构建里
 所有模块**打包上传，`maven.deploy.skip` 拦不住它——**没有任何模块声明它**，所以 deploy 步的 `-pl` 是
 这道题唯一的答案。第一次发布就是这么把六个模块全带上、并在其中一个上失败的。现在 deploy 步用
-`-pl 'keelbase4j-springai,!keelbase4j-runtime' -am` 限制 reactor，另有一道检查确认结果恰为四个：
+`-pl 'keelbase4j-springai,!keelbase4j-runtime' -am` 限制 reactor（**这个串只写在 `scripts/publish-set`
+一处**，两个工作流与 `release-gate.sh` 都读它，断言「恰为四个」的那一步数的就是这个值），另有一道检查确认结果恰为四个：
 `-am` 保证依赖不会被忘掉，而 `runtime` 要**按名字排除**——它是**应用**、且 `-am` 会经适配器的**测试**
 依赖够到它。**⚠ 排除它有一个代价，发布与彩排都要先付**：适配器**编译测试**时仍要解析那个 artifact，而被排除的
 它在 reactor 里不存在 ⇒ Maven 会去 **Central** 找 `keelbase4j-runtime:jar:0.1.2` 并**失败**（那里没有、也永远

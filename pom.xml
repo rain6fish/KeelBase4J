@@ -33,8 +33,14 @@
 
   <!-- Central requires this metadata on every published artifact — name, description, url, licenses,
        developers and scm. The children inherit it from here, so only the coordinates beside the
-       artifact stay per-module. Only the parent pom and keelbase4j-protocol are published; the other
-       modules opt out in their own release profiles (see below). -->
+       artifact stay per-module. Which artifacts are published is not this metadata's question: the
+       deploy ships the parent pom, keelbase4j-protocol, keelbase4j-core and keelbase4j-springai, and
+       that set is written once, in `scripts/publish-set` (see the release profile below).
+
+       Central 要求每个已发布构件都带着这些元数据 —— name、description、url、licenses、developers 与 scm。
+       子模块从这里继承，所以每条坐标旁只剩构件自身的坐标。哪些构件会被发布，不是这份元数据的问题：
+       deploy 发出的是父 pom、keelbase4j-protocol、keelbase4j-core 与 keelbase4j-springai，而这个集合
+       只写一次，在 `scripts/publish-set` 里（见下面的 release profile）。 -->
   <url>https://github.com/rain6fish/KeelBase4J</url>
   <scm>
     <connection>scm:git:https://github.com/rain6fish/KeelBase4J.git</connection>
@@ -101,14 +107,38 @@
 
       What actually publishes is the *reactor*, not a per-module flag: `central-publishing-maven-plugin`
       bundles every module the build contains, and `maven.deploy.skip` does not reach it — the first
-      attempt at this shipped all six modules for exactly that reason. So the deploy restricts the
-      reactor instead (`-pl keelbase4j-protocol -am`, in .github/workflows/release.yml), and a step
-      there checks the restriction still yields exactly two modules: this parent pom and
-      keelbase4j-protocol, the artifact a generated application resolves. The parent travels with it
-      because a consumer cannot resolve a child pom whose parent is absent from the repository.
+      attempt at this shipped every module the reactor had then, for exactly that reason. So the deploy
+      restricts the reactor instead, with `-pl 'keelbase4j-springai,!keelbase4j-runtime' -am`, which
+      yields four: this parent pom, keelbase4j-protocol, keelbase4j-core and keelbase4j-springai. The
+      parent travels with them because a consumer cannot resolve a child pom whose parent is absent
+      from the repository. `-am` keeps a dependency added later from falling outside the set, and
+      `keelbase4j-runtime` is excluded by name because `-am` reaches it through the adapter's *test*
+      dependency and it is an application, not something anyone resolves — which is why the release
+      workflow installs it into the runner's repository before the publish build.
+
+      That string is written in one file, `scripts/publish-set`. The release workflow, the rehearsal
+      in `ci.yml` and `scripts/release-gate.sh` all read it, and the step that asserts "exactly four"
+      passes the deploy the same value it counted. Editing the set is editing that file; nothing
+      restates it.
 
       ⚠ Running `mvn -Prelease deploy` by hand, without `-pl`, would publish everything. Publishing
       goes through the workflow; nothing here stops a manual run from doing the wrong thing.
+
+      真正决定发什么的是 *reactor*，不是 per-module 的开关：`central-publishing-maven-plugin` 会把
+      构建里包含的每个模块都打包上传，而 `maven.deploy.skip` 够不到它 —— 第一次尝试就是这么把当时的
+      reactor 整个发了出去。所以 deploy 改成限制 reactor，用的是
+      `-pl 'keelbase4j-springai,!keelbase4j-runtime' -am`，结果为四个 —— 这份父 pom、`keelbase4j-protocol`、
+      `keelbase4j-core` 与 `keelbase4j-springai`。父 pom 随行，因为消费者解析不了一份父 pom 不在仓库里的
+      子 pom。`-am` 保证后来新增的依赖不会漏在集合之外；而 `keelbase4j-runtime` 要按名字排除，因为 `-am`
+      会经适配器的 *test* 依赖够到它，而它是应用、不是任何人会去解析的东西 —— 发布工作流因此先把它装进
+      运行器的仓库，再跑发布构建。
+
+      这个字符串只写在一个文件里：`scripts/publish-set`。发布工作流、`ci.yml` 里的彩排、
+      `scripts/release-gate.sh` 都读它，而断言「恰为四个」的那一步，交给 deploy 的正是它数过的那个值。
+      改集合就是改那个文件，没有一处重述它。
+
+      ⚠ 手动跑 `mvn -Prelease deploy`（不带 `-pl`）会把所有模块都发上去。发布走工作流；这里没有任何东西
+      阻止一次手动运行做错事。
     -->
     <profile>
       <id>release</id>

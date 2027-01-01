@@ -409,6 +409,20 @@ run_demo "Local debug(无 key 走完治理链 + 反向证明)" ./scripts/demo-lo
 
 # ── Release：发布集合仍按发布的方式构建 ──────────────────────────────────────
 echo "→ [Release] 发布集合（release profile，含 sources 与 javadoc）"
+# The publish set is one string and it is written in one file, `scripts/publish-set` — the same file the
+# two workflows read. So the four-module check below counts the very value the release build is given:
+# a count taken against a second copy of the string would guard something else.
+# 发布集合是一个字符串，只写在 `scripts/publish-set` 这一个文件里 —— 两个工作流读的也是它。于是下面那道
+# 「恰为四个」数的是发布构建实际收到的那个值：拿字符串的第二份副本来数，守住的就是另一件事。
+PUBLISH_SET=""
+if [ -s "$ROOT/scripts/publish-set" ]; then
+  PUBLISH_SET=$(tr -d '[:space:]' < "$ROOT/scripts/publish-set")
+fi
+if [ -n "$PUBLISH_SET" ]; then
+  gate "Release(发布集合写在 scripts/publish-set 一处)" pass
+else
+  gate "Release(发布集合写在 scripts/publish-set 一处)" fail "scripts/publish-set 缺失或为空"
+fi
 if mvn -B -ntp -DskipTests install -pl keelbase4j-runtime -am >/dev/null 2>&1; then
   gate "Release(装 runtime —— 发布集合构建时要解析它，但按名字把它排除在外)" pass
 else
@@ -421,7 +435,7 @@ fi
 # 发布构建从干净状态开始：`target/` 里可能还躺着更早版本的 jar（本仓会并存构建多个 0.1.x 版本），
 # 而 `check-jar-contract-version.sh` 会读一个模块 target 下的每个 jar。不加 `clean`，一枚按旧 pin
 # 构建的旧 jar 就会让这道门在「本来无一处要修」的机器上变红 —— 那是任何新鲜 CI 检出都看不到的假红。
-REL_OUT=$(mvn -B -ntp -Prelease -DskipTests -pl 'keelbase4j-springai,!keelbase4j-runtime' -am clean package -Dkeelbase.contract.version="$PIN_REL" 2>&1) || true
+REL_OUT=$(mvn -B -ntp -Prelease -DskipTests -pl "$PUBLISH_SET" -am clean package -Dkeelbase.contract.version="$PIN_REL" 2>&1) || true
 if grep -q "BUILD SUCCESS" <<<"$REL_OUT"; then
   gate "Release(publish set 在 release profile 下构建，sources + javadoc)" pass
 else
@@ -439,7 +453,7 @@ else
   gate "Release(每个 jar 的清单自述契约版本)" fail "bash scripts/check-jar-contract-version.sh --expect $PIN_REL keelbase4j-protocol keelbase4j-core keelbase4j-springai"
 fi
 # 与 release.yml 断言的同一个数：发布集合恰为四个模块（父 pom · protocol · core · springai）。
-REACTOR=$(mvn -B -ntp -Prelease -DskipTests -pl 'keelbase4j-springai,!keelbase4j-runtime' -am validate 2>/dev/null | grep -cE "^\[INFO\] Building " || true)
+REACTOR=$(mvn -B -ntp -Prelease -DskipTests -pl "$PUBLISH_SET" -am validate 2>/dev/null | grep -cE "^\[INFO\] Building " || true)
 if [ "$REACTOR" = "4" ]; then
   gate "Release(发布集合仍恰为四个模块)" pass
 else

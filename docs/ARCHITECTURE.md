@@ -255,7 +255,8 @@ parent pom. The first is what a generated application resolves; the core and the
 their API a surface with consumers, which is a boundary decision rather than a packaging detail.
 `keelbase4j-runtime` and `keelbase4j-demo` are deliberately left out — they are applications, and
 nothing resolves them. What publishes is decided by the **reactor**, not by a per-module flag: the
-release workflow deploys with `-pl 'keelbase4j-springai,!keelbase4j-runtime' -am` and checks that the
+release workflow deploys with `-pl 'keelbase4j-springai,!keelbase4j-runtime' -am` (the string lives in
+`scripts/publish-set`, read by both workflows and by the release gate) and checks that the
 reactor it produces holds exactly those four. A generated project's dependency on the protocol is not
 hand-written either: the version is filtered from this project's own version, so a release moves both
 together.

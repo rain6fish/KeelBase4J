@@ -247,6 +247,21 @@ jobs:
       - name: The contract version the artifacts will report
         run: echo "KEELBASE_CONTRACT_VERSION=$(bash scripts/check-pin-lag.sh --print-pin)" >> "$GITHUB_ENV"
 
+      # The publish set is one string — the `-pl` of every Maven step below — and it is written in one
+      # file, `scripts/publish-set`. That is what makes the "exactly four" step a guard on the deploy
+      # rather than on a second copy of the string: the count it reads and the restriction the deploy
+      # applies are the same value. Editing the set is editing that file; nothing here restates it.
+      #
+      # 发布集合是一个字符串 —— 下面每一步 Maven 的 `-pl` —— 它只写在 `scripts/publish-set` 这一个文件里。
+      # 正因如此，「恰为四个」那一步守的才是 deploy 本身，而不是字符串的第二份副本：它数的那个值，就是
+      # deploy 施加的限制。改集合就是改那个文件，这里没有一处重述它。
+      - name: The publish set, read from the one place it is written
+        run: |
+          set -euo pipefail
+          value=$(tr -d '[:space:]' < scripts/publish-set)
+          [ -n "$value" ] || { echo "scripts/publish-set is missing or empty" >&2; exit 1; }
+          echo "PUBLISH_SET=$value" >> "$GITHUB_ENV"
+
       # The publish reactor excludes `keelbase4j-runtime`, and the adapter nonetheless has a *test*
       # dependency on it — so a build that compiles tests would look for
       # `cn.com.keelbase:keelbase4j-runtime:jar:<version>` in Maven Central, where it does not exist
@@ -268,7 +283,7 @@ jobs:
         run: |
           set -euo pipefail
           reactor=$(mvn -B -Prelease -DskipTests \
-                    -pl 'keelbase4j-springai,!keelbase4j-runtime' -am validate \
+                    -pl "$PUBLISH_SET" -am validate \
                     | grep -cE "^\[INFO\] Building ")
           echo "modules in the publish reactor: $reactor"
           [ "$reactor" = "4" ] || {
@@ -290,7 +305,7 @@ jobs:
       # 答不出契约的 jar 在这里就让 job 停下，连签名钥匙都还没导入。用 `package` 而不是 `verify`：签名绑在
       # `verify` 上，而导入钥匙是后面一步；这道检查过了之后，deploy 会自己重跑整个生命周期。
       - name: Build the publish set, the bytes the manifest check reads
-        run: mvn -B -ntp -Prelease -DskipTests -pl 'keelbase4j-springai,!keelbase4j-runtime' -am package -Dkeelbase.contract.version="$KEELBASE_CONTRACT_VERSION"
+        run: mvn -B -ntp -Prelease -DskipTests -pl "$PUBLISH_SET" -am package -Dkeelbase.contract.version="$KEELBASE_CONTRACT_VERSION"
 
       - name: Every jar about to be published says which contract it was built from
         run: bash scripts/check-jar-contract-version.sh --expect "$KEELBASE_CONTRACT_VERSION" keelbase4j-protocol keelbase4j-core keelbase4j-springai
@@ -356,7 +371,7 @@ jobs:
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
           mvn -B -Prelease deploy -DskipTests \
-            -pl 'keelbase4j-springai,!keelbase4j-runtime' -am \
+            -pl "$PUBLISH_SET" -am \
             -Dkeelbase.contract.version="$KEELBASE_CONTRACT_VERSION" \
             -Dgpg.keyname="${{ secrets.GPG_KEY_ID }}" -Dgpg.passphrase="$GPG_PASSPHRASE"
 
