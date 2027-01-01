@@ -23,6 +23,13 @@ Each version is written in two blocks — English first, then Chinese — marked
   that scan is now asserted statically: every recursive delete under `scripts/` names a variable, and
   every (file, target) pair is registered with a reason in `scripts/check-gate-deletions.mjs`. CI runs
   the same check beside the bilingual-comments job, so a new deletion cannot become invisible.
+- **The publish set is written once.** The `-pl` of every publish step was a literal copied into seven
+  Maven invocations across `release.yml`, `ci.yml` and the release gate — and the deploy was the one
+  copy no assertion read, because the "exactly four" step validated its own string. The set now lives
+  in `scripts/publish-set`; both workflows export it as `PUBLISH_SET` and the count check, the publish
+  build and the deploy all pass that one value, while the gate reads the same file and fails when it
+  is missing or empty. The root pom's stale comment blocks now name the four published artifacts
+  instead of the pre-0.1.2 pair.
 
 ### Fixed
 
@@ -55,6 +62,11 @@ Each version is written in two blocks — English first, then Chinese — marked
   现在被静态断言：`scripts/` 下每一处递归删除都指向变量，且每个 (文件, 目标) 对都在
   `scripts/check-gate-deletions.mjs` 里登记了理由。CI 在双语注释 job 旁边跑同一道检查，新加的删除
   不会变成隐形。
+- **发布集合只写一处。** 发布每一步的 `-pl` 原本是散在 `release.yml`、`ci.yml` 与门禁脚本里七条 Maven
+  调用的字面量 —— 其中 deploy 那一条没有断言读到，因为「恰为四个」那一步校验的是它自己那份字符串。
+  现在集合只写在 `scripts/publish-set`：两个工作流把它导出为 `PUBLISH_SET`，计数步、发布构建与 deploy
+  传的都是这一个值，门禁读同一个文件、缺失或为空即判红。根 pom 的两处旧注释也改成四个已发布的
+  artifact，不再是 0.1.2 之前的那两个。
 
 ### 修复
 
