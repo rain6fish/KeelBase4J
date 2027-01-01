@@ -246,17 +246,23 @@ FAKE
   }
 
   # A hung attempt costs the child's 3s timeout *plus* KILL_AFTER, because the grace is paid in full where
-  # SIGTERM does not reach the child (Cygwin / Git Bash). The caps are derived from that worst case rather
-  # than hand-tuned to one platform, and the slack absorbs process-startup cost. What they guard is the
-  # bound itself: an unbounded send overruns them by hours, not by seconds.
+  # SIGTERM does not reach the child (Cygwin / Git Bash). Every attempt also pays process startup and
+  # teardown, and on Git Bash that is not free: measured on this host, the two-attempt failover took 26s
+  # and the four-attempt case 50s, against caps of 24s and 48s that budgeted the timeout and the grace
+  # alone; the refusing path took 28s against its 24s. `overhead` is that per-attempt cost, so the caps
+  # stay derived from the worst case instead of hand-tuned to one machine. What they guard is the bound
+  # itself: an unbounded send overruns them by hours, not by seconds.
   #
   # 一次挂住的尝试要花子进程的 3 秒超时**加上** KILL_AFTER —— 在 SIGTERM 到不了子进程的地方（Cygwin /
-  # Git Bash），那份宽限每次都要付满。上限由这个最坏情况推出，而不是按某一台机器手调；余量用来吸收进程
-  # 启动开销。它们守的是**界本身**：去掉界之后超出的是小时级，不是秒级。
-  local hung=$(( 3 + KILL_AFTER ))
+  # Git Bash），那份宽限每次都要付满。每次尝试还要付进程启动与回收，这在 Git Bash 上不是免费的：本机实测，
+  # 两次尝试的 failover 用了 26 秒、四次尝试的用了 50 秒，而上限只按「超时 + 宽限」算出 24 与 48 秒；
+  # 被拒那一路用了 28 秒对 24 秒。`overhead` 就是这份每次尝试的开销，好让上限仍由最坏情况推出、而不是按
+  # 某一台机器手调。它们守的是**界本身**：去掉界之后超出的是小时级，不是秒级。
+  local overhead=3
+  local hung=$(( 3 + KILL_AFTER + overhead ))
   local cap_failover=$(( 2 * hung + 8 ))
   local cap_all_hung=$(( 4 * hung + 16 ))
-  echo "self-test: 2 servers, 2 attempts each, 3s per attempt + ${KILL_AFTER}s kill grace, backoff 1s"
+  echo "self-test: 2 servers, 2 attempts each, 3s per attempt + ${KILL_AFTER}s kill grace + ${overhead}s per-attempt overhead, backoff 1s"
   FAKE_HANG="hkp://first.example" run "first server hangs, second answers → failover" 0 "$cap_failover"
   grep -q 'hkp://second.example' "$tmp/log" || { echo "  FAIL  the second server was never tried"; failures=$((failures + 1)); }
   FAKE_HANG="hkp://first.example hkp://second.example" run "both hang → bounded failure" 1 "$cap_all_hung"
