@@ -14,6 +14,16 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 **English**
 
+### Added
+
+- **The release gate asserts that every recursive delete under `scripts/` is registered.** The nightly
+  guard reads a gate script's body before running it during working hours, but it reaches this gate's
+  sub-scripts only through `bash x.sh` shapes — `if bash …`, `X=$(bash …)`, a bare `scripts/x.sh` and
+  `out=$(bash "$script")` are none of them — so the subtree ran unscanned. The invariant that replaces
+  that scan is now asserted statically: every recursive delete under `scripts/` names a variable, and
+  every (file, target) pair is registered with a reason in `scripts/check-gate-deletions.mjs`. CI runs
+  the same check beside the bilingual-comments job, so a new deletion cannot become invisible.
+
 ### Fixed
 
 - **The streamed reply now reaches the caller while the turn is still running.** `0.1.28` produced the
@@ -36,6 +46,15 @@ Each version is written in two blocks — English first, then Chinese — marked
   working-hours mode.
 
 **中文**
+
+### 新增
+
+- **发布门禁断言 `scripts/` 下每一处递归删除都已登记。** 夜间守卫在工作时段会先读门禁脚本正文再放行，
+  但它只能经 `bash x.sh` 这类形状到达本门禁的子脚本 —— `if bash …`、`X=$(bash …)`、裸 `scripts/x.sh`
+  与 `out=$(bash "$script")` 一个都不是，于是整棵子树在未被扫描的情况下执行。替代那次扫描的不变量
+  现在被静态断言：`scripts/` 下每一处递归删除都指向变量，且每个 (文件, 目标) 对都在
+  `scripts/check-gate-deletions.mjs` 里登记了理由。CI 在双语注释 job 旁边跑同一道检查，新加的删除
+  不会变成隐形。
 
 ### 修复
 
