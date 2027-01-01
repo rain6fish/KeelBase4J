@@ -453,7 +453,11 @@ else
   gate "Release(每个 jar 的清单自述契约版本)" fail "bash scripts/check-jar-contract-version.sh --expect $PIN_REL keelbase4j-protocol keelbase4j-core keelbase4j-springai"
 fi
 # 与 release.yml 断言的同一个数：发布集合恰为四个模块（父 pom · protocol · core · springai）。
-REACTOR=$(mvn -B -ntp -Prelease -DskipTests -pl "$PUBLISH_SET" -am validate 2>/dev/null | grep -cE "^\[INFO\] Building " || true)
+# `Building jar: …` comes from the package phase and the old pattern counted it; this step runs
+# `validate`, where it never appears, but the count should not rest on that.
+# `Building jar: …` 来自 package 阶段，旧写法会把它数进去；这一步跑的是 `validate`、那行本不出现，
+# 但计数不该建立在这一点上。
+REACTOR=$(mvn -B -ntp -Prelease -DskipTests -pl "$PUBLISH_SET" -am validate 2>/dev/null | grep -E "^\[INFO\] Building " | grep -vc "Building jar:" || true)
 if [ "$REACTOR" = "4" ]; then
   gate "Release(发布集合仍恰为四个模块)" pass
 else

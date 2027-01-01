@@ -282,9 +282,16 @@ jobs:
       - name: Publishing only the parent pom, the protocol library, the core and the adapter
         run: |
           set -euo pipefail
-          reactor=$(mvn -B -Prelease -DskipTests \
-                    -pl "$PUBLISH_SET" -am validate \
-                    | grep -cE "^\[INFO\] Building ")
+          out=$(mvn -B -Prelease -DskipTests -pl "$PUBLISH_SET" -am validate)
+          # `Building jar: …` is printed by the package phase as well, and the old pattern counted it.
+          # This step runs `validate`, where that line never appears — but the count should not rest on
+          # that. The module lines are echoed so the log says which four, not only how many.
+          #
+          # `Building jar: …` 也是 `package` 阶段会打印的行，旧写法会把它数进去。这一步跑的是
+          # `validate`、那行本不出现 —— 但计数不该建立在这一点上。模块行也打出来，日志于是不只说几个，
+          # 还说清是哪四个。
+          printf '%s\n' "$out" | grep -E "^\[INFO\] Building " || true
+          reactor=$(printf '%s\n' "$out" | grep -E "^\[INFO\] Building " | grep -vc "Building jar:" || true)
           echo "modules in the publish reactor: $reactor"
           [ "$reactor" = "4" ] || {
             echo "expected the parent pom, keelbase4j-protocol, keelbase4j-core and keelbase4j-springai — check the deploy step's -pl/-am" >&2
