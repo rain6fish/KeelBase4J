@@ -40,6 +40,13 @@ Each version is written in two blocks — English first, then Chinese — marked
   ships. `sync-vectors.sh --check` reports 272 files and no drift, and the released artifacts' manifests
   declare `v1.32.1` as the contract they carry.
 
+- **The demos stop colliding and the keyserver self-test stops sitting on its own cap.** Several sessions
+  share this checkout, so two demo runs could meet on a fixed port or on `target/gen-demo`, and the
+  second run's cleanup turned a healthy tree red; the generated-app demo now takes the first free port in
+  18080–18099 and a lock directory serialises runs within one checkout. The keyserver self-test's caps
+  were derived as attempts × (timeout + kill grace) and budgeted nothing for process startup, so under
+  load it reddened on its own limit; `overhead` now carries that per-attempt cost.
+
 ### Fixed
 
 - **The streamed reply now reaches the caller while the turn is still running.** `0.1.28` produced the
@@ -84,6 +91,11 @@ Each version is written in two blocks — English first, then Chinese — marked
   两个工作流的 pin 一起前移 —— 读 pin 的消费方不会被告知一个并不描述它所携带内容的版本。
   `sync-vectors.sh --check` 报 272 个文件、无漂移，发布产物的清单也随本次发布声明它所携带的契约是
   `v1.32.1`。
+
+- **demo 不再相撞，公钥自检也不再卡在自己的上限上。** 多个会话共用本检出，两份 demo 可能在同一端口或
+  同一个 `target/gen-demo` 上相遇，后一份的清理会把完好的树弄红；生成物 demo 现在取 18080–18099 里第一个
+  空闲端口，同一检出内再用一把锁串行化。公钥自检的上限原本按「尝试次数 ×（超时 + 击杀宽限）」推出，没给
+  进程启动留余量，负载高时翻红的是它自己的上限；现在由 `overhead` 承载这份每次尝试的开销。
 
 ### 修复
 
