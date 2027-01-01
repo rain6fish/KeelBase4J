@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: Apache-2.0
+package cn.com.keelbase.protocol;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Every evidence sample the vendored snapshot carries, run through the verifier.
+ *
+ * <p>{@link EvidenceVerifier} says it takes package formats {@code /1}–{@code /10} and evidence-root
+ * formats {@code /3}, {@code /4}, {@code /6}, {@code /7}. Until this test, only two branches had ever
+ * been fed a real sample — {@code /9} and {@code /10} — so the rest were accepted on the strength of
+ * the code reading correctly. This walks the whole {@code schemas/*&#47;samples/} tree and holds each
+ * sample to what must be true of it.
+ *
+ * <p>Two things separate packages from roots here, and both are properties of the fixtures rather
+ * than of the verifier:
+ *
+ * <ul>
+ *   <li>The root samples carry <em>placeholder</em> hashes ({@code abcdabcd…}). The root branch
+ *       recomputes digests from content, so {@code root.digest} and {@code root.sideAnchor} cannot
+ *       pass on them. That is asserted below, so the day a sample carries real digests this test says
+ *       so instead of quietly continuing.
+ *   <li>{@code root.action} fails on every root sample for a different reason — see
+ *       {@link #aNumericResultIdIsReportedAsAMismatch()}, which records a defect rather than a
+ *       fixture property.
+ * </ul>
+ *
+ * <p>快照里每一份证据样例都过一遍验证器。
+ *
+ * <p>{@link EvidenceVerifier} 自称接受包格式 {@code /1}–{@code /10} 与证据根格式 {@code /3}、
+ * {@code /4}、{@code /6}、{@code /7}。在本测试之前，这些分支里只有 {@code /9} 与 {@code /10} 真被
+ * 喂过样例 —— 其余是靠「代码读起来是对的」被接受的。这里走遍 {@code schemas/*&#47;samples/} 整棵树。
+ *
+ * <p>包与根在这里有两处不同，两处都是样例件自身的性质、不是验证器的：
+ *
+ * <ul>
+ *   <li>根样例带的是**占位**哈希（{@code abcdabcd…}）。根的校验会从内容重算摘要，故
+ *       {@code root.digest} 与 {@code root.sideAnchor} 在它们上面**不可能**通过。这一点被断言下来：
+ *       哪天样例换成真摘要，本测试会报出来，而不是悄悄照旧。
+ *   <li>{@code root.action} 在每一份根样例上都失败，原因不同 —— 见
+ *       {@link #aNumericResultIdIsReportedAsAMismatch()}，那条记录的是**缺陷**，不是样例性质。
+ * </ul>
+ */
+class EvidenceSamplesTest {
+
+    private static final String PREFIX = "keelbase-audit-evidence/";
+
+    /** Mirrors {@code EvidenceVerifier}:97-98. Both sets are private there, so they are restated here. */
+    private static final Set<String> PACKAGE_FORMATS = Set.of("/1", "/2", "/5", "/8", "/9", "/10");
+    private static final Set<String> ROOT_FORMATS = Set.of("/3", "/4", "/6", "/7");
+
+    private static final String ROOT_SAMPLE = "schemas/v3/samples/evidence-package.json";
+
+    @Test
+    void everyPackageSampleIsRecognisedAndStructurallySound() {
+        List<String> problems = new ArrayList<>();
+        Map<String, List<Path>> byFormat = samplesByFormat();
+        assertFalse(byFormat.isEmpty(), "no evidence sample found under " + Vectors.dir().resolve("schemas"));
+
+        for (Map.Entry<String, List<Path>> entry : byFormat.entrySet()) {
+            if (!PACKAGE_FORMATS.contains(entry.getKey())) {
+                continue;
+            }
+            for (Path file : entry.getValue()) {
+                EvidenceVerifier.Report report = EvidenceVerifier.verify(parse(file), List.of());
+                if (!report.valid()) {
+                    problems.add(file + " → " + report.failures());
+                }
+                if (report.fullyChecked()) {
+                    problems.add(file + " → a run with no keys and no SM2 public key claimed every "
+                            + "assertion was checked");
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    @Test
+    void eachSampleCarriesTheAssertionsItsFormatRequires() {
+        List<String> problems = new ArrayList<>();
+        for (Map.Entry<String, List<Path>> entry : samplesByFormat().entrySet()) {
+            String suffix = entry.getKey();
+            boolean root = ROOT_FORMATS.contains(suffix);
+            for (Path file : entry.getValue()) {
+                Set<String> names = names(verify(file));
+                require(names, file, problems, "format");
+                if (root) {
+                    require(names, file, problems, "root.action");
+                    require(names, file, problems, "root.anchors");
+                    require(names, file, problems, "root.digest");
+                } else {
+                    require(names, file, problems, "chain.structure");
+                    if (names.stream().noneMatch(name -> name.startsWith("signature"))) {
+                        problems.add(file + " → no `signature` finding at all, so the signature section "
+                                + "was never looked at");
+                    }
+                }
+                // /9 与 /10 才发 rowRoles.*；/10 才发 coverage —— 两者都是格式条件，不是全局。
+                if ("/9".equals(suffix) || "/10".equals(suffix)) {
+                    require(names, file, problems, "rowRoles.section");
+                    require(names, file, problems, "rowRoles.order");
+                }
+                if ("/10".equals(suffix)) {
+                    require(names, file, problems, "coverage");
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    /**
+     * The root fixtures carry placeholder hashes, so the two digest assertions cannot reproduce. This
+     * asserts that as a fact about the fixtures: if a sample is ever given real digests, this fails
+     * and someone must look rather than assume.
+     *
+     * <p>根样例带的是占位哈希，两条摘要断言复现不出来。这里把它作为**样例的性质**断言下来：哪天样例
+     * 换成了真摘要，这条就会红，逼人去看，而不是想当然。
+     */
+    @Test
+    void rootFixturesCarryPlaceholderHashesThatCannotReproduce() {
+        EvidenceVerifier.Report report = verifyPath(ROOT_SAMPLE);
+        assertFalse(report.valid(), "the root fixture unexpectedly verifies end to end — its hashes are no "
+                + "longer placeholders, so update this test and re-read what it was pinning");
+        assertTrue(statuses(report, "root.digest").contains(EvidenceVerifier.Status.FAIL),
+                "expected the placeholder anchors not to reproduce their digest: " + report.findings());
+        assertTrue(statuses(report, "root.sideAnchor").contains(EvidenceVerifier.Status.FAIL),
+                "expected the placeholder side-effect anchor not to reproduce: " + report.findings());
+    }
+
+    /**
+     * <strong>KNOWN DEFECT — this test pins what the code does today, not what it should do.</strong>
+     * It is not an assertion that the current behaviour is correct, and it must not be read as one.
+     *
+     * <p>The contract's {@code action} schema types {@code resultId} as {@code ["number","string"]}
+     * ({@code keelbase-contract/schemas/v1/audit-action-report.schema.json:93}), and every root
+     * sample uses a number ({@code 42}). {@code EvidenceVerifier.verifyRoot}:369 builds the expected
+     * id with {@code str(action, "resultId")}, and {@code str()} at :596-599 is
+     * {@code value instanceof String s ? s : null} — a number becomes {@code null}. So the comparison
+     * is {@code "crm_task:42"} against {@code "crm_task:null"} and every root carrying a numeric
+     * {@code resultId} is reported as {@code root.action} mismatched: the verifier rejects input the
+     * contract allows.
+     *
+     * <p>Pin first, fix later. When the lookup is widened (accept {@code Number}, or
+     * {@code String.valueOf} the value), this assertion flips to
+     * {@link EvidenceVerifier.Status#PASS} and is expected to fail here — that failure is the signal
+     * that the defect is gone and this test should be rewritten, not silenced.
+     *
+     * <p><strong>已知缺陷 —— 本条钉的是代码今天的行为，不是它应有的行为。</strong>它**不是**在断言现状
+     * 正确，也不得被读成那个意思。
+     *
+     * <p>契约的 {@code action} schema 把 {@code resultId} 定为 {@code ["number","string"]}
+     * （`keelbase-contract/schemas/v1/audit-action-report.schema.json:93`），而每份根样例都用数字
+     * （{@code 42}）。{@code EvidenceVerifier.verifyRoot}:369 用 {@code str(action, "resultId")}
+     * 拼期望 id，而 {@code str()}（:596-599）是 {@code value instanceof String s ? s : null} ——
+     * 数字一律变 {@code null}。于是比较的是 {@code "crm_task:42"} 与 {@code "crm_task:null"}，
+     * 凡 {@code resultId} 为数字的证据根都被报 {@code root.action} 不一致：验证器在拒绝契约允许的
+     * 合法输入。
+     *
+     * <p>先钉后修。取值放宽之后（接受 {@code Number}，或对值做 {@code String.valueOf}），本条会翻成
+     * {@link EvidenceVerifier.Status#PASS} 并因此在此处失败 —— 那次失败正是「缺陷已消失、这条测试该重写、
+     * 不该被消音」的信号。
+     */
+    @Test
+    void aNumericResultIdIsReportedAsAMismatch() {
+        EvidenceVerifier.Report report = verifyPath(ROOT_SAMPLE);
+        List<EvidenceVerifier.Status> action = statuses(report, "root.action");
+        assertEquals(List.of(EvidenceVerifier.Status.FAIL), action,
+                "KNOWN DEFECT pinned here, not a requirement: `root.action` reports a mismatch because a "
+                        + "numeric `resultId` (allowed by schema:93) is String-cast to null at :596-599. If "
+                        + "this assertion ever fails because the status became PASS, the defect was fixed — "
+                        + "rewrite this test, do not silence it");
+    }
+
+    @Test
+    void theAcceptedFormatsWithoutAVendoredSampleAreExactlyOne() {
+        Set<String> accepted = new TreeSet<>(PACKAGE_FORMATS);
+        accepted.addAll(ROOT_FORMATS);
+
+        Set<String> missing = new TreeSet<>(accepted);
+        missing.removeAll(samplesByFormat().keySet());
+
+        assertEquals(Set.of("/1"), missing, "a format the verifier accepts has no vendored sample: " + missing);
+    }
+
+    @Test
+    void noSampleCarriesAFormatTheVerifierDoesNotAccept() {
+        Set<String> accepted = new TreeSet<>(PACKAGE_FORMATS);
+        accepted.addAll(ROOT_FORMATS);
+
+        Set<String> unexpected = new TreeSet<>(samplesByFormat().keySet());
+        unexpected.removeAll(accepted);
+
+        assertTrue(unexpected.isEmpty(), "the snapshot carries formats the verifier does not accept: "
+                + unexpected);
+    }
+
+    private static void require(Set<String> names, Path file, List<String> problems, String name) {
+        if (!names.contains(name)) {
+            problems.add(file + " → expected a `" + name + "` finding, got " + names);
+        }
+    }
+
+    private static Set<String> names(EvidenceVerifier.Report report) {
+        Set<String> names = new TreeSet<>();
+        for (EvidenceVerifier.Finding finding : report.findings()) {
+            names.add(finding.name());
+        }
+        return names;
+    }
+
+    private static List<EvidenceVerifier.Status> statuses(EvidenceVerifier.Report report, String name) {
+        List<EvidenceVerifier.Status> statuses = new ArrayList<>();
+        for (EvidenceVerifier.Finding finding : report.findings()) {
+            if (finding.name().equals(name)) {
+                statuses.add(finding.status());
+            }
+        }
+        return statuses;
+    }
+
+    private static EvidenceVerifier.Report verifyPath(String relative) {
+        return EvidenceVerifier.verify(Vectors.read(relative), List.of());
+    }
+
+    private static EvidenceVerifier.Report verify(Path file) {
+        return EvidenceVerifier.verify(parse(file), List.of());
+    }
+
+    /**
+     * Every JSON file under {@code schemas/*&#47;samples/}, keyed by the suffix of its {@code format}.
+     * A sample without a {@code format} is not an evidence document and is skipped.
+     */
+    private static Map<String, List<Path>> samplesByFormat() {
+        Path schemas = Vectors.dir().resolve("schemas");
+        Map<String, List<Path>> byFormat = new TreeMap<>();
+        try (Stream<Path> files = Files.walk(schemas)) {
+            for (Path file : files.filter(EvidenceSamplesTest::isSample).sorted().toList()) {
+                String suffix = suffixOf(parse(file));
+                if (suffix != null) {
+                    byFormat.computeIfAbsent(suffix, key -> new ArrayList<>()).add(file);
+                }
+            }
+        } catch (IOException unwalkable) {
+            throw new UncheckedIOException("cannot walk " + schemas, unwalkable);
+        }
+        return byFormat;
+    }
+
+    private static boolean isSample(Path file) {
+        Path parent = file.getParent();
+        return Files.isRegularFile(file)
+                && file.getFileName().toString().endsWith(".json")
+                && parent != null
+                && "samples".equals(parent.getFileName().toString());
+    }
+
+    private static String suffixOf(Object parsed) {
+        Object format = Vectors.map(parsed).get("format");
+        if (!(format instanceof String text) || !text.startsWith(PREFIX)) {
+            return null;
+        }
+        return "/" + text.substring(PREFIX.length());
+    }
+
+    private static Object parse(Path file) {
+        try {
+            return Json.parse(Files.readString(file, StandardCharsets.UTF_8));
+        } catch (IOException unreadable) {
+            throw new UncheckedIOException("cannot read " + file, unreadable);
+        }
+    }
+}
