@@ -27,6 +27,13 @@ Each version is written in two blocks — English first, then Chinese — marked
   first refused frame, releases its watcher exactly once, and leaves the confirmation path waiting
   across requests as before. The same measurement now reads 757 frames spanning 3302 ms. The
   generator's stream template carries the same arrangement.
+- **The release gate runs during working hours again.** The drift dimension unpacked the contract tag
+  into a `mktemp` directory and removed it through an `EXIT` trap; the nightly guard reads a gate
+  script's body and denies `rm -r` wherever it appears, a trap body included, so that one line made
+  the whole gate — the three-second `--self-test` as well — unrunnable from 05:00 to 19:00. The
+  snapshot is now left under a fixed prefixed path and swept by the nightly push run, so the gate
+  itself deletes nothing and the guard answers `ALLOW` for a bare run and for `--self-test` in
+  working-hours mode.
 
 **中文**
 
@@ -39,6 +46,10 @@ Each version is written in two blocks — English first, then Chinese — marked
   都被一起压到了那里，尽管它是在第一个字之前就产生的。现在 `open()` 立即返回，回合跑在有界执行器上，
   每片从回调里发出；流在第一次被拒的帧上标记自己已断，watcher 只释放一次，确认那条路照旧跨请求等待。
   同一次测量现在读到 757 帧、跨度 3302 毫秒。生成器的流式模板带着同一套安排。
+- **发布门禁在工作时段又能跑了。** drift 维度把契约 tag 解到一个 `mktemp` 目录，再靠 `EXIT` trap 删掉它；
+  夜间守卫会读门禁脚本正文，`rm -r` 无论出现在哪里（含 trap 正文）都拦下，于是这一行让整份门禁 —— 连三秒的
+  `--self-test` 也算上 —— 在 05:00–19:00 完全跑不了。快照现在留在带固定前缀的路径下，由夜间推送那轮清扫；
+  门禁本身不删任何东西，守卫在工作时段对裸调用与 `--self-test` 都答 `ALLOW`。
 
 ## [0.1.28] - 2026-12-31
 
