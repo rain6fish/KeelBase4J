@@ -36,9 +36,9 @@ import org.junit.jupiter.api.Test;
  *       recomputes digests from content, so {@code root.digest} and {@code root.sideAnchor} cannot
  *       pass on them. That is asserted below, so the day a sample carries real digests this test says
  *       so instead of quietly continuing.
- *   <li>{@code root.action} fails on every root sample for a different reason — see
- *       {@link #aNumericResultIdIsReportedAsAMismatch()}, which records a defect rather than a
- *       fixture property.
+ *   <li>{@code root.action} used to fail on a numeric {@code resultId} — a defect in the verifier,
+ *       not a fixture property. It is fixed: {@link #aNumericResultIdVerifiesAsTheContractAllows()}
+ *       holds the positive direction and {@link #aWrongResultIdStillFails()} the negative one.
  * </ul>
  *
  * <p>快照里每一份证据样例都过一遍验证器。
@@ -53,8 +53,9 @@ import org.junit.jupiter.api.Test;
  *   <li>根样例带的是**占位**哈希（{@code abcdabcd…}）。根的校验会从内容重算摘要，故
  *       {@code root.digest} 与 {@code root.sideAnchor} 在它们上面**不可能**通过。这一点被断言下来：
  *       哪天样例换成真摘要，本测试会报出来，而不是悄悄照旧。
- *   <li>{@code root.action} 在每一份根样例上都失败，原因不同 —— 见
- *       {@link #aNumericResultIdIsReportedAsAMismatch()}，那条记录的是**缺陷**，不是样例性质。
+ *   <li>{@code root.action} 曾因数字 {@code resultId} 被误判 —— 那是验证器的**缺陷**、不是样例性质。
+ *       已修：{@link #aNumericResultIdVerifiesAsTheContractAllows()} 守住正向，
+ *       {@link #aWrongResultIdStillFails()} 守住反向。
  * </ul>
  */
 class EvidenceSamplesTest {
@@ -144,47 +145,55 @@ class EvidenceSamplesTest {
     }
 
     /**
-     * <strong>KNOWN DEFECT — this test pins what the code does today, not what it should do.</strong>
-     * It is not an assertion that the current behaviour is correct, and it must not be read as one.
+     * A numeric {@code resultId} is what the contract allows, so it must verify.
      *
-     * <p>The contract's {@code action} schema types {@code resultId} as {@code ["number","string"]}
-     * ({@code keelbase-contract/schemas/v1/audit-action-report.schema.json:93}), and every root
-     * sample uses a number ({@code 42}). {@code EvidenceVerifier.verifyRoot}:369 builds the expected
-     * id with {@code str(action, "resultId")}, and {@code str()} at :596-599 is
-     * {@code value instanceof String s ? s : null} — a number becomes {@code null}. So the comparison
-     * is {@code "crm_task:42"} against {@code "crm_task:null"} and every root carrying a numeric
-     * {@code resultId} is reported as {@code root.action} mismatched: the verifier rejects input the
-     * contract allows.
+     * <p>The {@code action} schema types {@code resultId} as {@code ["number","string"]}
+     * ({@code keelbase-contract/schemas/v1/audit-action-report.schema.json:93}) and the vendored
+     * roots carry a number ({@code 42}). Reading it with {@link String} only turned
+     * {@code crm_task:42} into {@code crm_task:null} and reported a mismatch; the expected id is now
+     * built with a scalar reader that keeps a number as its digits, so the sample verifies.
      *
-     * <p>Pin first, fix later. When the lookup is widened (accept {@code Number}, or
-     * {@code String.valueOf} the value), this assertion flips to
-     * {@link EvidenceVerifier.Status#PASS} and is expected to fail here — that failure is the signal
-     * that the defect is gone and this test should be rewritten, not silenced.
+     * <p>This test used to pin the defect — it asserted {@code FAIL} and said that a {@code PASS}
+     * meant the defect was gone and the test had to be rewritten. That is what happened: the fix
+     * landed in {@code EvidenceVerifier.scalar}, and the assertion is now the requirement itself.
      *
-     * <p><strong>已知缺陷 —— 本条钉的是代码今天的行为，不是它应有的行为。</strong>它**不是**在断言现状
-     * 正确，也不得被读成那个意思。
+     * <p>数字 {@code resultId} 是契约允许的写法，必须能验过。{@code action} schema 把
+     * {@code resultId} 定为 {@code ["number","string"]}，vendored 的证据根用的正是数字（{@code 42}）。
+     * 只按 {@link String} 取值会把 {@code crm_task:42} 读成 {@code crm_task:null} 并判不一致；
+     * 现在期望 id 由标量取值拼出、数字保留为它的数字形式，样例因此验过。
      *
-     * <p>契约的 {@code action} schema 把 {@code resultId} 定为 {@code ["number","string"]}
-     * （`keelbase-contract/schemas/v1/audit-action-report.schema.json:93`），而每份根样例都用数字
-     * （{@code 42}）。{@code EvidenceVerifier.verifyRoot}:369 用 {@code str(action, "resultId")}
-     * 拼期望 id，而 {@code str()}（:596-599）是 {@code value instanceof String s ? s : null} ——
-     * 数字一律变 {@code null}。于是比较的是 {@code "crm_task:42"} 与 {@code "crm_task:null"}，
-     * 凡 {@code resultId} 为数字的证据根都被报 {@code root.action} 不一致：验证器在拒绝契约允许的
-     * 合法输入。
-     *
-     * <p>先钉后修。取值放宽之后（接受 {@code Number}，或对值做 {@code String.valueOf}），本条会翻成
-     * {@link EvidenceVerifier.Status#PASS} 并因此在此处失败 —— 那次失败正是「缺陷已消失、这条测试该重写、
-     * 不该被消音」的信号。
+     * <p>本条原先钉的是缺陷 —— 断言 {@code FAIL}，并写明「哪天翻成 {@code PASS}，就是缺陷消失、
+     * 该重写这条测试」。现在就是这样：修法落在 {@code EvidenceVerifier.scalar}，断言换成了要求本身。
      */
     @Test
-    void aNumericResultIdIsReportedAsAMismatch() {
+    void aNumericResultIdVerifiesAsTheContractAllows() {
         EvidenceVerifier.Report report = verifyPath(ROOT_SAMPLE);
         List<EvidenceVerifier.Status> action = statuses(report, "root.action");
-        assertEquals(List.of(EvidenceVerifier.Status.FAIL), action,
-                "KNOWN DEFECT pinned here, not a requirement: `root.action` reports a mismatch because a "
-                        + "numeric `resultId` (allowed by schema:93) is String-cast to null at :596-599. If "
-                        + "this assertion ever fails because the status became PASS, the defect was fixed — "
-                        + "rewrite this test, do not silence it");
+        assertEquals(List.of(EvidenceVerifier.Status.PASS), action,
+                "the contract types `resultId` as [\"number\",\"string\"] (schema:93); a numeric id must "
+                        + "build the same expected id as its digits, not `null`: " + report.findings());
+    }
+
+    /**
+     * The widened lookup did not turn the check into a rubber stamp: an id that really disagrees with
+     * {@code resultType:resultId} still fails. Without this, asserting {@code PASS} above would also
+     * be satisfied by a verifier that never checks anything.
+     *
+     * <p>取值放宽没有把这条检查变成橡皮图章：真正与 {@code resultType:resultId} 不符的 id 仍然判失败。
+     * 少了这一条，上面那条断言 {@code PASS} 也可能被一个什么都不检查的验证器满足。
+     */
+    @Test
+    void aWrongResultIdStillFails() {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> root = (Map<String, Object>) parse(Vectors.dir().resolve(ROOT_SAMPLE));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> action = (Map<String, Object>) root.get("action");
+        action.put("id", "crm_task:43");
+
+        List<EvidenceVerifier.Status> statuses =
+                statuses(EvidenceVerifier.verify(root, List.of()), "root.action");
+        assertEquals(List.of(EvidenceVerifier.Status.FAIL), statuses,
+                "an id that disagrees with resultType:resultId must still fail");
     }
 
     @Test

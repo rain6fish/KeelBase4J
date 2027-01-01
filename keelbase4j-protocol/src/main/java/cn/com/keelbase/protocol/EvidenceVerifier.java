@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package cn.com.keelbase.protocol;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -366,7 +367,7 @@ public final class EvidenceVerifier {
         String actionId = action == null ? null : str(action, "id");
         boolean actionOk = action != null
                 && action.get("effectId") != null
-                && Objects.equals(actionId, str(action, "resultType") + ":" + str(action, "resultId"));
+                && Objects.equals(actionId, str(action, "resultType") + ":" + scalar(action, "resultId"));
         findings.add(new Finding("root.action", actionOk ? Status.PASS : Status.FAIL,
                 actionOk ? actionId : "缺 action / effectId，或 id 与 resultType:resultId 不一致"));
 
@@ -596,6 +597,27 @@ public final class EvidenceVerifier {
     private static String str(Map<String, Object> map, String key) {
         Object value = map == null ? null : map.get(key);
         return value instanceof String s ? s : null;
+    }
+
+    /**
+     * Reads a value the contract types as {@code ["number","string"]}. {@link #str} answers
+     * {@code null} for a number, so building the expected id from a numeric {@code resultId} gave
+     * {@code "crm_task:null"} and every root the contract allows was reported as a mismatch.
+     * Integral values drop a trailing {@code .0}: {@code 42} and {@code 42.0} both read {@code 42}.
+     *
+     * <p>读取契约里定为 {@code ["number","string"]} 的值。{@link #str} 对数字返回 {@code null}，
+     * 于是用数字 {@code resultId} 拼期望 id 会得到 {@code "crm_task:null"}，凡契约允许的根都被判不一致。
+     * 整数值去掉多余的 {@code .0}：{@code 42} 与 {@code 42.0} 都读作 {@code 42}。
+     */
+    private static String scalar(Map<String, Object> map, String key) {
+        Object value = map == null ? null : map.get(key);
+        if (value instanceof String s) {
+            return s;
+        }
+        if (value instanceof Number n) {
+            return new BigDecimal(n.toString()).stripTrailingZeros().toPlainString();
+        }
+        return null;
     }
 
     private static String sha256Hex(String text) {
