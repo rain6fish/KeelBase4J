@@ -107,15 +107,16 @@ public class ChatStreamController {
         // early-send buffer and is replayed in one burst at the end — a stream in shape and a replay
         // in fact. Measured on a real model before this: 610 frames, all arriving in the same 4ms.
         //
+        // The error handler is registered before the turn starts, so a caller that hangs up during
+        // the answer is known to be gone by the time a confirmation wait would try to register a
+        // watcher on the dead stream.
+        //
         // 回合跑在请求线程**之外**，因为 emitter 要等本方法返回才初始化。在那之前发出的帧**写不出去**：
         // 它们停在 emitter 的「早发缓冲」里，结尾一次性重放 —— 形状上是流、事实上是回放。改之前真模型实测：
         // 610 帧，全部落在同一 4ms 内到达。
         //
-        // Registered before the turn starts, so a caller that hangs up during the answer is known to
-        // be gone by the time a confirmation wait would try to register a watcher on the dead stream.
-        //
-        // 在回合开始**之前**登记，好让「作答途中挂断」这件事在确认等待要给一条已死的流挂上 watcher 之前，
-        // 就已经被知道。
+        // 错误处理在回合开始**之前**登记，好让「作答途中挂断」这件事在确认等待要给一条已死的流挂上
+        // watcher 之前，就已经被知道。
         emitter.onError(failure -> gone.set(true));
         try {
             turnExecutor.execute(() -> report(emitter, gone, request, principal));
