@@ -31,6 +31,15 @@ Each version is written in two blocks — English first, then Chinese — marked
   is missing or empty. The root pom's stale comment blocks now name the four published artifacts
   instead of the pre-0.1.2 pair.
 
+### Changed
+
+- **The vendored contract snapshot moves to v1.32.1.** The contract published a PATCH that narrows the
+  tenant scope in prose and in two descriptions; `schemas/v5/org-membership-scope.schema.json` and
+  `wire-schema-registry.json` carry the change, so the snapshot is refreshed with it and both workflow
+  pins move together — a consumer reading the pin is not told a version that does not describe what it
+  ships. `sync-vectors.sh --check` reports 272 files and no drift, and the released artifacts' manifests
+  declare `v1.32.1` as the contract they carry.
+
 ### Fixed
 
 - **The streamed reply now reaches the caller while the turn is still running.** `0.1.28` produced the
@@ -67,6 +76,14 @@ Each version is written in two blocks — English first, then Chinese — marked
   现在集合只写在 `scripts/publish-set`：两个工作流把它导出为 `PUBLISH_SET`，计数步、发布构建与 deploy
   传的都是这一个值，门禁读同一个文件、缺失或为空即判红。根 pom 的两处旧注释也改成四个已发布的
   artifact，不再是 0.1.2 之前的那两个。
+
+### 变更
+
+- **vendored 契约快照抬到 v1.32.1。** 契约发布了 PATCH，在散文与两处描述里收窄租户口径；
+  `schemas/v5/org-membership-scope.schema.json` 与 `wire-schema-registry.json` 带着这个改动，快照随之刷新，
+  两个工作流的 pin 一起前移 —— 读 pin 的消费方不会被告知一个并不描述它所携带内容的版本。
+  `sync-vectors.sh --check` 报 272 个文件、无漂移，发布产物的清单也随本次发布声明它所携带的契约是
+  `v1.32.1`。
 
 ### 修复
 
