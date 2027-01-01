@@ -48,7 +48,34 @@ UI_AS="${UI_AS:-alice}"
 FRONTEND_DIR="${FRONTEND_DIR:-$ROOT/../KeelBase/Web-Admin-Vue}"
 
 GEN_DIR="target/gen-flagship"
-PORT="${PORT:-18085}"
+# One run of this demo per checkout at a time, and an explicit PORT still wins: `target/gen-flagship` is
+# a fixed directory inside the work tree, and the host port has a fixed default. Several sessions share
+# this workstation, so a second concurrent run collided on both (2027-01-01, the generated-app demo hit
+# the same two). The lock waits; it never becomes a failed assertion. The container port stays fixed: it
+# is published by docker-compose.flagship.yml, not chosen here.
+# 同一检出同一时刻只跑一份，显式 PORT 仍优先：`target/gen-flagship` 是工作树里的固定目录，宿主端口也有
+# 固定默认值。这台机器多会话共用，第二份并发运行会把**两处**都撞上（2027-01-01，生成物 demo 撞的是同样
+# 这两处）。锁只等待，不会变成断言失败。容器端口仍固定：它由 docker-compose.flagship.yml 发布，不在这里选。
+LOCK_DIR="target/.gen-flagship.lock"
+# `target/` need not exist in a clean checkout (the release rehearsal cleans it): without the parent,
+# `mkdir` fails with ENOENT and the loop below spins for five minutes before the demo even starts.
+# 干净检出里 `target/` 可能不存在（发布彩排会清掉）：父目录缺失时 `mkdir` 报 ENOENT，下面的循环会
+# 空转五分钟才开始干活。
+mkdir -p "$(dirname "$LOCK_DIR")" 2>/dev/null || true
+for _lock_try in $(seq 1 150); do
+  mkdir "$LOCK_DIR" 2>/dev/null && break
+  sleep 2
+done
+# Released from here on, not only from the later `cleanup` trap: a failure before the app is started
+# would leave the lock behind and make the next run wait five minutes for nothing.
+# 从这一刻起就挂上释放，而不只靠后面的 `cleanup` trap：应用还没起就失败的话，锁会被留下，让下一次白等五分钟。
+trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
+if [ -z "${PORT:-}" ]; then
+  for _port in $(seq 18085 18099); do
+    netstat -ano 2>/dev/null | grep -q ":$_port .*LISTENING" || { PORT="$_port"; break; }
+  done
+  PORT="${PORT:-18085}"
+fi
 COMPOSE="$ROOT/docker-compose.flagship.yml"
 CONTAINER_PORT="${FLAGSHIP_PORT:-18086}"
 SECRET="${DELEGATION_SECRET:-cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd}"
@@ -86,7 +113,7 @@ stop_app() {
 }
 
 compose_down() { docker compose -f "$COMPOSE" down >/dev/null 2>&1 || true; }
-cleanup() { stop_app; compose_down; }
+cleanup() { stop_app; compose_down; rmdir "$LOCK_DIR" 2>/dev/null || true; }
 trap cleanup EXIT
 
 boot() { # start the app from inside its own directory (the database is file-backed and relative)

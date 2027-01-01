@@ -40,8 +40,23 @@ if [ -n "${JAVA_HOME:-}" ]; then PATH="$JAVA_HOME/bin:$PATH"; export PATH; fi
 # 本演示的要点就是**没有 key**。两种写法都清掉：脚本自己的约定，以及 Spring Boot 从环境绑定的那个。
 unset DEEPSEEK_API_KEY SPRING_AI_DEEPSEEK_API_KEY 2>/dev/null || true
 
-PORT="${PORT:-18085}"
-REVERSE_PORT="${REVERSE_PORT:-18086}"
+# An explicit PORT / REVERSE_PORT wins; without one, take the first free port in a small range — several
+# sessions share this workstation and the gate can run twice at once, so a fixed default let a second
+# run fight the first for the port (2027-01-01).
+# 显式 PORT / REVERSE_PORT 优先；没给就取小区间里第一个空闲端口 —— 这台机器多会话共用、门禁可能同时
+# 跑两份，固定的默认端口会让第二份去抢第一份的（2027-01-01）。
+if [ -z "${PORT:-}" ]; then
+  for _port in $(seq 18085 18099); do
+    netstat -ano 2>/dev/null | grep -q ":$_port .*LISTENING" || { PORT="$_port"; break; }
+  done
+  PORT="${PORT:-18085}"
+fi
+if [ -z "${REVERSE_PORT:-}" ]; then
+  for _port in $(seq 18086 18099); do
+    netstat -ano 2>/dev/null | grep -q ":$_port .*LISTENING" || { REVERSE_PORT="$_port"; break; }
+  done
+  REVERSE_PORT="${REVERSE_PORT:-18086}"
+fi
 SECRET="${DELEGATION_SECRET:-cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd}"
 unset DELEGATION_SECRET 2>/dev/null || true
 

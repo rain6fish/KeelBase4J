@@ -22,7 +22,43 @@ cd "$ROOT"
 if [ -n "${JAVA_HOME:-}" ]; then PATH="$JAVA_HOME/bin:$PATH"; export PATH; fi
 
 GEN_DIR="target/gen-demo"
-PORT="${PORT:-18080}"
+# One run of this demo per checkout at a time: `target/gen-demo` is a fixed directory inside the work
+# tree, so a second concurrent run in the same checkout cannot clear it ("Device or resource busy") and
+# dies on a tree where nothing is wrong (2027-01-01: a gate run reddened on exactly that). The lock
+# waits; it never becomes a failed assertion.
+# 同一检出同一时刻只跑一份：`target/gen-demo` 是工作树里的固定目录，同检出并发时第二份清不掉它
+# （Device or resource busy），会在完好的树上直接死（2027-01-01 有一次门禁就是这么红的）。锁只等待，
+# 不会把它变成断言失败。
+LOCK_DIR="target/.gen-demo.lock"
+# `target/` need not exist in a clean checkout (the release rehearsal cleans it): without the parent,
+# `mkdir` fails with ENOENT and the loop below spins for five minutes before the demo even starts.
+# 干净检出里 `target/` 可能不存在（发布彩排会清掉）：父目录缺失时 `mkdir` 报 ENOENT，下面的循环会
+# 空转五分钟才开始干活。
+mkdir -p "$(dirname "$LOCK_DIR")" 2>/dev/null || true
+for _lock_try in $(seq 1 150); do
+  mkdir "$LOCK_DIR" 2>/dev/null && break
+  sleep 2
+done
+# Released from here on, not only from the final trap: a failure before the app is started would leave
+# the lock behind and make the next run wait five minutes for nothing.
+# 从这一刻起就挂上释放，而不只在最后那道 trap：应用还没起就失败的话，锁会被留下，让下一次白等五分钟。
+trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
+# An explicit PORT wins. Without one, take the first free port in a small range instead of the fixed
+# 18080: this workstation runs several sessions at once, so the gate can run twice concurrently, and the
+# second run's `stop_app` kills the first one's app by port owner — a red gate that nothing in the code
+# caused (2027-01-01: a parallel gate held 18080, and `the decision comes back on the stream that asked`
+# went red on a tree that was fine; the same tree passed on a port nobody shared).
+# 显式 PORT 优先。没给就取小区间里第一个空闲端口，而不是固定的 18080：这台机器同时跑着多个会话，门禁
+# 因此可能同时跑两份，而第二份的 `stop_app` 会按端口 owner 杀掉第一份的 app —— 一道与代码无关的假红
+# （2027-01-01：并行的那份门禁占着 18080，于是「裁决经发起那条流回来」在完好的树上红了；同一棵树换到
+# 没人共用的端口就过）。全部占满时仍退回 18080，保持旧行为。
+if [ -z "${PORT:-}" ]; then
+  for _port in $(seq 18080 18099); do
+    if ! netstat -ano 2>/dev/null | grep -q ":$_port .*LISTENING"; then PORT="$_port"; break; fi
+  done
+  PORT="${PORT:-18080}"
+  echo "   port: $PORT (PORT not given — first free in 18080–18099)"
+fi
 BASE="http://localhost:$PORT/api/v1"
 
 SECRET="${DELEGATION_SECRET:-cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd}"
@@ -93,7 +129,7 @@ stop_app
 # 启动时只读一次，拆开就得多起一个 JVM；到期那条的代价从 3 s 变成 ~10 s，约 9 分钟的门禁吸收得下。）
 ( cd "$ROOT/$GEN_DIR" && exec java -jar "$JAR" --server.port="$PORT" --keelbase.chat.stream-wait-ms=10000 ) > "$ROOT/$GEN_DIR/app.log" 2>&1 &
 APP_PID=$!
-trap stop_app EXIT
+trap 'stop_app; rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 
 # The self-description is what a readiness probe asks for: the tool catalogue is an admin surface now
 # (a plain caller is refused), and probing it would be asking a question most callers may not ask.

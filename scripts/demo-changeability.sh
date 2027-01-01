@@ -26,7 +26,36 @@ if [ -n "${JAVA_HOME:-}" ]; then
 fi
 
 GEN_DIR="target/s5-demo"
-PORT="${PORT:-18081}"
+# An explicit PORT wins; without one, take the first free port in a small range. Several sessions share
+# this workstation and the gate can run twice at once, so a fixed default let a second run fight the
+# first for the port — the same collision the generated-app demo hit on 2027-01-01.
+# 显式 PORT 优先；没给就取小区间里第一个空闲端口。这台机器有多个会话共用、门禁可能同时跑两份，
+# 固定的默认端口会让第二份去抢第一份的 —— 与生成物 demo 在 2027-01-01 撞的是同一类。
+if [ -z "${PORT:-}" ]; then
+  for _port in $(seq 18081 18099); do
+    netstat -ano 2>/dev/null | grep -q ":$_port .*LISTENING" || { PORT="$_port"; break; }
+  done
+  PORT="${PORT:-18081}"
+fi
+# One run of this demo per checkout at a time: `target/s5-demo` is a fixed directory inside the work
+# tree, so a second concurrent run in the same checkout cannot clear it ("Device or resource busy") and
+# dies on a tree where nothing is wrong. The lock waits; it never becomes a failed assertion.
+# 同一检出同一时刻只跑一份：`target/s5-demo` 是工作树里的固定目录，同检出并发时第二份清不掉它
+# （Device or resource busy），会在完好的树上直接死。锁只等待，不会把它变成断言失败。
+LOCK_DIR="target/.s5-demo.lock"
+# `target/` need not exist in a clean checkout (the release rehearsal cleans it): without the parent,
+# `mkdir` fails with ENOENT and the loop below spins for five minutes before the demo even starts.
+# 干净检出里 `target/` 可能不存在（发布彩排会清掉）：父目录缺失时 `mkdir` 报 ENOENT，下面的循环会
+# 空转五分钟才开始干活。
+mkdir -p "$(dirname "$LOCK_DIR")" 2>/dev/null || true
+for _lock_try in $(seq 1 150); do
+  mkdir "$LOCK_DIR" 2>/dev/null && break
+  sleep 2
+done
+# Released from here on, not only from the final trap: a failure before the app is started would leave
+# the lock behind and make the next run wait five minutes for nothing.
+# 从这一刻起就挂上释放，而不只在最后那道 trap：应用还没起就失败的话，锁会被留下，让下一次白等五分钟。
+trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 BASE="http://localhost:$PORT/api/v1"
 
 SECRET="${DELEGATION_SECRET:-cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd}"
@@ -88,7 +117,7 @@ stop_app
 # Run from inside the generated project: its database is file-backed and belongs to the project.
 ( cd "$ROOT/$GEN_DIR" && exec java -jar "$JAR" --server.port="$PORT" ) > "$ROOT/$GEN_DIR/app.log" 2>&1 &
 APP_PID=$!
-trap stop_app EXIT
+trap 'stop_app; rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 # Probing the self-description, not the tool catalogue: the catalogue is an admin surface now (a plain
 # caller is refused), and a readiness probe should ask a question any caller may ask.
 #
