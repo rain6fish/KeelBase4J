@@ -5,6 +5,9 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,6 +89,20 @@ public final class EvidenceVerifier {
             return findings.stream().filter(f -> f.status() == Status.NOT_CHECKED).toList();
         }
 
+        /**
+         * The sections this run established the shape of, and nothing more: present, entries carrying
+         * the contract's required keys. A caller printing a verdict must print these names beside it —
+         * "these sections were looked at" is not "these sections say what they claim to say".
+         *
+         * 本次只落实了形状的段：段在、条目带齐契约必填键。打出结论的调用方必须把这些名字一并打出——
+         * 「这些段被看过」不等于「这些段说的就是它声称的东西」。
+         */
+        public List<Finding> structureOnly() {
+            return findings.stream()
+                    .filter(f -> f.status() == Status.PASS && SHAPE_ONLY.contains(f.name()))
+                    .toList();
+        }
+
         public String describe() {
             StringBuilder sb = new StringBuilder(format == null ? "(no format)" : format);
             for (Finding f : findings) {
@@ -98,6 +115,35 @@ public final class EvidenceVerifier {
     private static final Set<String> PACKAGE_FORMATS = Set.of("/1", "/2", "/5", "/8", "/9", "/10");
     private static final Set<String> ROOT_FORMATS = Set.of("/3", "/4", "/6", "/7");
     private static final Set<String> RELEASE_READING_FORMATS = Set.of("/5", "/8", "/9", "/10");
+
+    // ─────── required-field sets, read from the contract, not guessed ───────
+    // The contract keeps two entry shapes: `/5` uses `releaseReadingEntry` (six keys), and `/8`–`/10`
+    // use `releaseReadingEntryV8` (the same six plus the frozen R-15 statements). Using one set for
+    // both would either fail an older package the contract accepts, or pass a newer one missing a
+    // field the contract requires.
+    // 契约里有两种条目形状：`/5` 用 `releaseReadingEntry`（六个键），`/8`–`/10` 用
+    // `releaseReadingEntryV8`（那六个再加冻结的 R-15 陈述）。两档混用会出错：要么把契约接受的旧包判红，
+    // 要么放过缺了必填字段的新包。
+    private static final Set<String> RELEASE_READING_ENTRY = Set.of(
+            "auditRowId", "count", "askable", "askUnrecorded", "latest", "readings");
+    private static final Set<String> RELEASE_READING_ENTRY_V8 = Set.of(
+            "auditRowId", "count", "askable", "askUnrecorded", "latest", "readings",
+            "warrant", "applicability", "resolvedAt");
+    private static final Set<String> RELEASE_READING_ENTRIES_V8_FORMATS = Set.of("/8", "/9", "/10");
+    private static final Set<String> TARGET_STATUS_READING_KEYS = Set.of(
+            "id", "at", "conclusion", "reason", "basis", "lookedUpBy");
+    private static final Set<String> REVOKE_STATUSES = Set.of("revoked", "compensating", "revoke_failed");
+
+    /**
+     * Assertions that establish shape only. Their PASS says the section is present and its entries
+     * carry the required keys; it says nothing about what the entries mean. Callers that print a
+     * verdict must print these names next to it, so a pass cannot be read as "the readings are right".
+     *
+     * 只证明形状的断言。它们 PASS 的意思是：段在、条目带齐必填键；对条目**含义**什么也没说。
+     * 打出结论的调用方必须把这些名字一并打出，免得「通过」被读成「这些读数是对的」。
+     */
+    private static final Set<String> SHAPE_ONLY = Set.of(
+            "releaseReadings", "root.coverage", "root.targetStatusReadings", "root.revokeState");
     private static final Set<String> EXECUTOR_KINDS = Set.of("person", "agent", "service", "scheduler");
     private static final Pattern HEX64 = Pattern.compile("^[0-9a-f]{64}$");
     private static final String FORMAT_PREFIX = "keelbase-audit-evidence/";
@@ -307,6 +353,9 @@ public final class EvidenceVerifier {
         if ("/10".equals(suffix)) {
             checkCoverage(pkg, findings);
         }
+        if (RELEASE_READING_FORMATS.contains(suffix)) {
+            checkReleaseReadings(pkg, suffix, findings);
+        }
 
         findings.addAll(signatureFindings(pkg.get("signature"), packageCanonical(pkg), keys, trustedSm2PublicKey));
         return new Report(str(pkg, "format"), findings, brokenSeq);
@@ -442,6 +491,16 @@ public final class EvidenceVerifier {
         }
 
         findings.addAll(signatureFindings(root.get("signature"), rootCanonical(root), keys, trustedSm2PublicKey));
+
+        if (suffix != null && Set.of("/4", "/6", "/7").contains(suffix)) {
+            checkRootCoverage(root, findings);
+        }
+        if (suffix != null && Set.of("/6", "/7").contains(suffix)) {
+            checkTargetStatusReadings(root, findings);
+        }
+        if ("/7".equals(suffix)) {
+            checkRevokeState(root, findings);
+        }
         return new Report(str(root, "format"), findings, brokenSeq);
     }
 
@@ -449,9 +508,19 @@ public final class EvidenceVerifier {
 
     /** {@code /10} carries its own "what this reading cannot show"; losing it must fail here. */
     private static void checkCoverage(Map<String, Object> pkg, List<Finding> findings) {
-        Map<String, Object> coverage = asMap(pkg.get("coverage"));
+        checkCoverageSection(pkg, "coverage", "/10", findings);
+    }
+
+    /** Root {@code /4 /6 /7} carry the same statement; the criteria are shared, the label differs. */
+    private static void checkRootCoverage(Map<String, Object> root, List<Finding> findings) {
+        checkCoverageSection(root, "root.coverage", "/4 /6 /7", findings);
+    }
+
+    private static void checkCoverageSection(
+            Map<String, Object> owner, String name, String label, List<Finding> findings) {
+        Map<String, Object> coverage = asMap(owner.get("coverage"));
         if (coverage == null) {
-            findings.add(new Finding("coverage", Status.FAIL, "coverage 段（/10 必填）缺失或不是对象"));
+            findings.add(new Finding(name, Status.FAIL, "coverage 段（" + label + " 必填）缺失或不是对象"));
             return;
         }
         List<Object> gaps = asList(coverage.get("gaps"));
@@ -460,14 +529,137 @@ public final class EvidenceVerifier {
                 && coverage.containsKey("sources")
                 && coverage.containsKey("verdict");
         if (!requiredPresent || gaps == null) {
-            findings.add(new Finding("coverage", Status.FAIL, "coverage 段缺必填字段或 gaps 不是数组"));
+            findings.add(new Finding(name, Status.FAIL, "coverage 段缺必填字段或 gaps 不是数组"));
             return;
         }
         boolean consistent = "complete".equals(str(coverage, "verdict")) == gaps.isEmpty();
-        findings.add(new Finding("coverage", consistent ? Status.PASS : Status.FAIL,
+        findings.add(new Finding(name, consistent ? Status.PASS : Status.FAIL,
                 consistent
                         ? "verdict=" + str(coverage, "verdict") + " · " + gaps.size() + " 条缺口"
                         : "结论与缺口条数不一致（complete ⇔ 无缺口）"));
+    }
+
+    /**
+     * The package's {@code releaseReadings} enters the signed bytes for {@code /5 /8 /9 /10} but had
+     * no assertion at all: a package that lost the whole section passed a keyless run silently.
+     *
+     * <p>形状校验：段必填且为数组，每条带齐契约该版本的必填键。条目**含义**不在这里验。
+     */
+    private static void checkReleaseReadings(
+            Map<String, Object> pkg, String suffix, List<Finding> findings) {
+        List<Object> entries = asList(pkg.get("releaseReadings"));
+        if (entries == null) {
+            findings.add(new Finding("releaseReadings", Status.FAIL,
+                    "releaseReadings 段（/5 /8 /9 /10 必填）缺失或不是数组"));
+            return;
+        }
+        Set<String> required = RELEASE_READING_ENTRIES_V8_FORMATS.contains(suffix)
+                ? RELEASE_READING_ENTRY_V8
+                : RELEASE_READING_ENTRY;
+        String problem = missingKeys(entries, required, "releaseReadings");
+        if (problem != null) {
+            findings.add(new Finding("releaseReadings", Status.FAIL, problem));
+            return;
+        }
+        findings.add(new Finding("releaseReadings", Status.PASS,
+                entries.size() + " 条，必填键齐（" + required.size() + " 个）；只校验形状，条目语义未核"));
+    }
+
+    /**
+     * The root's {@code targetStatusReadings} enters the signed bytes for {@code /6 /7}; it had no
+     * assertion, so a root that lost it — or carried objects of any shape — still verified.
+     *
+     * <p>形状校验：段必填且为数组，每条带齐契约的六个必填键。条目**含义**不在这里验。
+     */
+    private static void checkTargetStatusReadings(Map<String, Object> root, List<Finding> findings) {
+        List<Object> entries = asList(root.get("targetStatusReadings"));
+        if (entries == null) {
+            findings.add(new Finding("root.targetStatusReadings", Status.FAIL,
+                    "targetStatusReadings 段（/6 /7 必填）缺失或不是数组"));
+            return;
+        }
+        String problem = missingKeys(entries, TARGET_STATUS_READING_KEYS, "root.targetStatusReadings");
+        if (problem != null) {
+            findings.add(new Finding("root.targetStatusReadings", Status.FAIL, problem));
+            return;
+        }
+        findings.add(new Finding("root.targetStatusReadings", Status.PASS,
+                entries.size() + " 条，必填键齐（6 个）；只校验形状，条目语义未核"));
+    }
+
+    /**
+     * {@code /7} exists to carry the revoke state; without it the root is not that format. The three
+     * fields are checked as the reference checks them — an enum, a three-valued flag and an ISO time
+     * — not merely for presence.
+     *
+     * <p>{@code /7} 的存在理由就是携带撤销态，缺了它就不是那一档。三个字段照参照实现的强度查：
+     * 枚举、三值布尔、ISO 时间，而不只是「在不在」。
+     */
+    private static void checkRevokeState(Map<String, Object> root, List<Finding> findings) {
+        Map<String, Object> revokeState = asMap(root.get("revokeState"));
+        if (revokeState == null) {
+            findings.add(new Finding("root.revokeState", Status.FAIL,
+                    "revokeState 段（/7 必填）缺失或不是对象"));
+            return;
+        }
+        Object status = revokeState.get("revokeStatus");
+        if (status != null && !REVOKE_STATUSES.contains(String.valueOf(status))) {
+            findings.add(new Finding("root.revokeState", Status.FAIL,
+                    "revokeStatus 取值非法：" + status));
+            return;
+        }
+        Object softDeleted = revokeState.get("targetSoftDeleted");
+        if (softDeleted != null && !(softDeleted instanceof Boolean)) {
+            findings.add(new Finding("root.revokeState", Status.FAIL,
+                    "targetSoftDeleted 须为 true/false/null：" + softDeleted));
+            return;
+        }
+        Object observedAt = revokeState.get("observedAt");
+        if (!(observedAt instanceof String text) || text.isBlank() || !isIsoInstant(text)) {
+            findings.add(new Finding("root.revokeState", Status.FAIL,
+                    "observedAt 须为 ISO 时间串：" + observedAt));
+            return;
+        }
+        findings.add(new Finding("root.revokeState", Status.PASS,
+                "revokeStatus=" + status + " · targetSoftDeleted=" + softDeleted + " · observedAt=" + text));
+    }
+
+    /**
+     * Returns the first entry problem, or null when every entry is an object carrying {@code required}.
+     * 返回第一条问题；每条都是对象且带齐 {@code required} 时返回 null。
+     */
+    private static String missingKeys(List<Object> entries, Set<String> required, String name) {
+        for (int i = 0; i < entries.size(); i++) {
+            Map<String, Object> entry = asMap(entries.get(i));
+            if (entry == null) {
+                return name + " 第 " + (i + 1) + " 条不是对象";
+            }
+            List<String> missing = new ArrayList<>();
+            for (String key : required) {
+                if (!entry.containsKey(key)) {
+                    missing.add(key);
+                }
+            }
+            if (!missing.isEmpty()) {
+                missing.sort(null);
+                return name + " 第 " + (i + 1) + " 条缺必填键 " + missing;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isIsoInstant(String text) {
+        try {
+            Instant.parse(text);
+            return true;
+        } catch (DateTimeParseException notInstant) {
+            try {
+                OffsetDateTime.parse(text);
+                return true;
+            } catch (DateTimeParseException notOffset) {
+                return false;
+            }
+        }
     }
 
     // ─────────────────────────── chain structure / 链结构 ───────────────────────────

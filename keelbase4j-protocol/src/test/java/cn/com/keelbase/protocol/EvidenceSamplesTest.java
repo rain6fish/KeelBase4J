@@ -120,6 +120,21 @@ class EvidenceSamplesTest {
                 if ("/10".equals(suffix)) {
                     require(names, file, problems, "coverage");
                 }
+                // Four sections that are signed but once had no assertion (W5): every sample must prove
+                // the assertion ran, so a new format that skips one turns this red.
+                // 四段入签却原本无断言（W5）：每份样例都必须被证明产生过对应断言，新格式漏了就会在这里红。
+                if (Set.of("/5", "/8", "/9", "/10").contains(suffix)) {
+                    require(names, file, problems, "releaseReadings");
+                }
+                if (root && Set.of("/4", "/6", "/7").contains(suffix)) {
+                    require(names, file, problems, "root.coverage");
+                }
+                if (root && Set.of("/6", "/7").contains(suffix)) {
+                    require(names, file, problems, "root.targetStatusReadings");
+                }
+                if (root && "/7".equals(suffix)) {
+                    require(names, file, problems, "root.revokeState");
+                }
             }
         }
         assertTrue(problems.isEmpty(), String.join("\n", problems));

@@ -27,7 +27,9 @@ import org.springframework.stereotype.Component;
  * <p>Three outcomes, never two. {@code valid} means no assertion failed; it does not mean everything
  * was checked. A run with no HMAC keys and no trusted SM2 public key checks structure only, and says
  * so by printing {@code fullyChecked:false} and listing the assertions it left alone. A caller that
- * reports "the evidence verified" must read those two fields, not just {@code ok}. Pass
+ * reports "the evidence verified" must read those two fields, not just {@code ok}. The body also
+ * carries {@code structureOnly}: the sections that were established by shape alone — present, entries
+ * carrying the contract's required keys — about which nothing further is claimed. Pass
  * {@code -Dkeelbase.evidence.require-signature=true} to make an unchecked signature an error instead
  * of a note.
  *
@@ -41,7 +43,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>三态结论，绝不两态。{@code valid} 只表示没有断言失败，**不**表示全都查过。既没给 HMAC 密钥、
  * 也没给信任的 SM2 公钥时，只做结构校验，并靠 {@code fullyChecked:false} 与未被检查的断言清单把这件事
- * 说出来。对外声称「证据已验证」的调用方必须读这两个字段，而不是只看 {@code ok}。加
+ * 说出来。输出另带 {@code structureOnly}：本次只落实了形状的段（段在、条目带齐契约必填键），对它们不再
+ * 多说什么。对外声称「证据已验证」的调用方必须读这些字段，而不是只看 {@code ok}。加
  * {@code -Dkeelbase.evidence.require-signature=true} 可把「签名未验」从提示升为错误。
  *
  * <p>退出码沿用锚那个命令：{@code 0} 无断言失败、{@code 1} 至少一条断言失败（或文件不是 JSON）、
@@ -155,8 +158,10 @@ public class EvidenceVerifyCommand implements ApplicationRunner {
             }
             body.put("findings", findings);
             body.put("unchecked", names(report.unchecked()));
+            body.put("structureOnly", names(report.structureOnly()));
         } else {
             body.put("unchecked", List.of());
+            body.put("structureOnly", List.of());
         }
         body.put("reasons", List.copyOf(reasons));
         return new Verdict(code, body);

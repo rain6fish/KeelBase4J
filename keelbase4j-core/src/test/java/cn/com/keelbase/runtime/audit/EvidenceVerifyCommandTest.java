@@ -90,6 +90,21 @@ class EvidenceVerifyCommandTest {
         assertEquals("usage", verdict.body().get("verdict"));
     }
 
+    @Test
+    void theOutputNamesTheSectionsEstablishedByShapeAlone() throws IOException {
+        Path file = write("package.json", packageJson("[{\"auditRowId\":7,\"triggerUserId\":\"42\","
+                + "\"approverUserId\":null,\"executorKind\":\"agent\"}]"));
+
+        EvidenceVerifyCommand.Verdict verdict = command(file, List.of(), null, false);
+
+        assertTrue(verdict.body().containsKey("structureOnly"),
+                "每次运行都要说出哪些段只是形状过关 / every run must say which sections were established by shape alone");
+        assertEquals(
+                List.of("releaseReadings"),
+                verdict.body().get("structureOnly"),
+                "releaseReadings 在且形状对，这次运行能说的到此为止 / present and well-shaped is all this run established");
+    }
+
     private EvidenceVerifyCommand.Verdict command(Path file, List<String> keys, String sm2, boolean require) {
         EvidenceVerifyCommand command = new EvidenceVerifyCommand(
                 file == null ? "" : file.toString(),
