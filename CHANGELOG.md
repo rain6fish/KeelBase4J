@@ -10,7 +10,7 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
-## [0.1.30] - unreleased
+## [0.1.30] - 2027-01-02
 
 **English**
 
@@ -32,6 +32,22 @@ Each version is written in two blocks — English first, then Chinese — marked
   alone. Exit codes follow the anchor command — `0` nothing failed, `1` at least one assertion failed
   or the file is not JSON, `2` usage or environment — and they become process exit codes only under
   `keelbase.evidence.exit=true`.
+- **Four sections that enter the signed bytes had no assertion behind them.** The package's
+  `releaseReadings` (`/5`, `/8`–`/10`) and the evidence root's `coverage` (`/4`, `/6`, `/7`),
+  `targetStatusReadings` (`/6`, `/7`) and `revokeState` (`/7`) are covered by the signature but were
+  never examined — and with neither an HMAC key nor an SM2 key the signature is not checked either, so
+  a document could lose one of those sections whole and still verify. Each now gets a structural
+  assertion at the strength the contract states: the section is required, is an array or object as its
+  schema says, and every entry carries that format's required keys. The contract keeps two entry shapes
+  — six keys for `/5`, nine for `/8` through `/10` — and both are honoured, so an older package the
+  contract accepts is not failed by a newer rule.
+- **Five verification gaps are now closed by tests that can fail.** Each of them previously had a test
+  that could pass without looking at the thing it named: the accepted formats were compared against a
+  copy of the verifier's own private sets instead of being asked of the verifier, and every root sample
+  carries placeholder hashes, so `root.digest` could only ever be seen failing. The formats are now
+  asked of the verifier itself — `/1` through `/10` taken, `/0`, `/11`, `/1x` refused, with `/1`
+  getting its first execution — and a root whose digest and side-effect anchor reproduce from its own
+  content now verifies, with the same test mutating one anchor and requiring the digest to fail.
 
 ### Fixed
 
@@ -58,6 +74,17 @@ Each version is written in two blocks — English first, then Chinese — marked
   `valid` 只表示没有断言失败，**不**表示全都查过，所以正文始终带 `fullyChecked`，为假时还列出被留下
   的断言。退出码沿用锚那个命令 —— `0` 无断言失败、`1` 至少一条断言失败或文件不是 JSON、`2` 用法或
   环境问题 —— 且只在 `keelbase.evidence.exit=true` 时变成进程退出码。
+- **四段进入入签字节的内容，原先背后没有任何断言。** 证据包的 `releaseReadings`（`/5`、`/8`–`/10`），
+  以及证据根的 `coverage`（`/4`、`/6`、`/7`）、`targetStatusReadings`（`/6`、`/7`）、`revokeState`
+  （`/7`），都被签名覆盖却从未被检查 —— 而既没给 HMAC 密钥、也没给 SM2 公钥时签名本身也不验，于是
+  一份文档把其中某一段整个丢掉，仍然能验过。现在每一段都有了契约所声明强度的结构性断言：该段必须存在、
+  必须按 schema 说是数组或对象、每个条目必须带该格式要求的键。契约保留两种条目形状 —— `/5` 六个键、
+  `/8` 到 `/10` 九个 —— 两种都照办，因此契约接受的旧包不会被新规则判失败。
+- **五个验证缺口现在由「会红的测试」补上。** 它们此前每条都有一个「不看它自己声称要看的东西也能过」的
+  测试：可接受的格式是拿验证器自己的私有集合副本去比，而不是去问验证器；而每份根样例都带占位哈希，
+  所以 `root.digest` 只可能被看到失败。现在格式直接问验证器本身 —— `/1` 到 `/10` 必须接受，`/0`、
+  `/11`、`/1x` 必须拒绝，`/1` 也因此第一次被真正执行 —— 并且「摘要与副作用锚都能从自身内容复算出来」
+  的根现在会验过，同一条测试随后改动其中一个锚并要求摘要必须失败。
 
 ### 修复
 
