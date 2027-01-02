@@ -112,8 +112,13 @@ public final class EvidenceVerifier {
         }
     }
 
-    private static final Set<String> PACKAGE_FORMATS = Set.of("/1", "/2", "/5", "/8", "/9", "/10");
-    private static final Set<String> ROOT_FORMATS = Set.of("/3", "/4", "/6", "/7");
+    // Package-visible on purpose: the sample test asks these two sets which formats a sample tree must
+    // cover. It used to keep its own copy, so widening the verifier's set left the test agreeing with
+    // the old one and nothing went red. One set, read from here.
+    // 有意设为包内可见：样例测试要问这两个集合「一棵样例树该覆盖哪些格式」。它原先自己抄了一份，
+    // 于是验证器放宽后测试仍对着旧的那份点头，谁都不会红。只留这一份，从这里读。
+    static final Set<String> PACKAGE_FORMATS = Set.of("/1", "/2", "/5", "/8", "/9", "/10");
+    static final Set<String> ROOT_FORMATS = Set.of("/3", "/4", "/6", "/7");
     private static final Set<String> RELEASE_READING_FORMATS = Set.of("/5", "/8", "/9", "/10");
 
     // ─────── required-field sets, read from the contract, not guessed ───────

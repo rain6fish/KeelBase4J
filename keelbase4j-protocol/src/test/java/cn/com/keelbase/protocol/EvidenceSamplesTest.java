@@ -63,9 +63,9 @@ class EvidenceSamplesTest {
 
     private static final String PREFIX = "keelbase-audit-evidence/";
 
-    /** Mirrors {@code EvidenceVerifier}:97-98. Both sets are private there, so they are restated here. */
-    private static final Set<String> PACKAGE_FORMATS = Set.of("/1", "/2", "/5", "/8", "/9", "/10");
-    private static final Set<String> ROOT_FORMATS = Set.of("/3", "/4", "/6", "/7");
+    // Both sets live in EvidenceVerifier. They used to be restated here, which meant a change to the
+    // verifier's set left this file agreeing with the old one and nothing went red.
+    // 两个集合的真源在 EvidenceVerifier。原先这里抄了一份，验证器改集合时这份不动，谁都不会红。
 
     private static final String ROOT_SAMPLE = "schemas/v3/samples/evidence-package.json";
 
@@ -76,7 +76,7 @@ class EvidenceSamplesTest {
         assertFalse(byFormat.isEmpty(), "no evidence sample found under " + Vectors.dir().resolve("schemas"));
 
         for (Map.Entry<String, List<Path>> entry : byFormat.entrySet()) {
-            if (!PACKAGE_FORMATS.contains(entry.getKey())) {
+            if (!EvidenceVerifier.PACKAGE_FORMATS.contains(entry.getKey())) {
                 continue;
             }
             for (Path file : entry.getValue()) {
@@ -98,7 +98,7 @@ class EvidenceSamplesTest {
         List<String> problems = new ArrayList<>();
         for (Map.Entry<String, List<Path>> entry : samplesByFormat().entrySet()) {
             String suffix = entry.getKey();
-            boolean root = ROOT_FORMATS.contains(suffix);
+            boolean root = EvidenceVerifier.ROOT_FORMATS.contains(suffix);
             for (Path file : entry.getValue()) {
                 Set<String> names = names(verify(file));
                 require(names, file, problems, "format");
@@ -214,8 +214,8 @@ class EvidenceSamplesTest {
 
     @Test
     void theAcceptedFormatsWithoutAVendoredSampleAreExactlyOne() {
-        Set<String> accepted = new TreeSet<>(PACKAGE_FORMATS);
-        accepted.addAll(ROOT_FORMATS);
+        Set<String> accepted = new TreeSet<>(EvidenceVerifier.PACKAGE_FORMATS);
+        accepted.addAll(EvidenceVerifier.ROOT_FORMATS);
 
         Set<String> missing = new TreeSet<>(accepted);
         missing.removeAll(samplesByFormat().keySet());
@@ -225,8 +225,8 @@ class EvidenceSamplesTest {
 
     @Test
     void noSampleCarriesAFormatTheVerifierDoesNotAccept() {
-        Set<String> accepted = new TreeSet<>(PACKAGE_FORMATS);
-        accepted.addAll(ROOT_FORMATS);
+        Set<String> accepted = new TreeSet<>(EvidenceVerifier.PACKAGE_FORMATS);
+        accepted.addAll(EvidenceVerifier.ROOT_FORMATS);
 
         Set<String> unexpected = new TreeSet<>(samplesByFormat().keySet());
         unexpected.removeAll(accepted);
