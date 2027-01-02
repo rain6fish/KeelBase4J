@@ -9,6 +9,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -124,7 +127,8 @@ class EvidenceVerifierTest {
 
     @Test
     void missingRowRoleFails() {
-        assertRowRolesFail(mutatedRoles(roles -> roles.remove(0)), "missing row");
+        assertRowRolesFail(mutatedRoles(roles -> roles.remove(0)), "missing row",
+                "rowRoles.count", "rowRoles.order");
     }
 
     @Test
@@ -133,12 +137,13 @@ class EvidenceVerifierTest {
                 mutatedRoles(roles -> {
                     roles.set(1, copy(Vectors.map(roles.get(0))));
                 }),
-                "duplicate");
+                "duplicate", "rowRoles.unique", "rowRoles.order");
     }
 
     @Test
     void extraRowRoleFails() {
-        assertRowRolesFail(mutatedRoles(roles -> roles.add(copy(Vectors.map(roles.get(0))))), "extra row");
+        assertRowRolesFail(mutatedRoles(roles -> roles.add(copy(Vectors.map(roles.get(0))))), "extra row",
+                "rowRoles.count", "rowRoles.unique", "rowRoles.order");
     }
 
     @Test
@@ -149,7 +154,7 @@ class EvidenceVerifierTest {
                     roles.set(0, roles.get(1));
                     roles.set(1, first);
                 }),
-                "reorder");
+                "reorder", "rowRoles.order");
     }
 
     @Test
@@ -233,12 +238,62 @@ class EvidenceVerifierTest {
                 "the skipped SM2 assertion must be named: " + report.describe());
     }
 
-    private static void assertRowRolesFail(Map<String, Object> pkg, String what) {
+    /**
+     * The positive half of the correspondence check: on the untouched {@code /9} sample the projection
+     * is reported as <em>passing</em>, not merely as present.
+     *
+     * <p>Without this, the four mutations below could all be failing for a reason that has nothing to
+     * do with alignment — a sample that fails every time proves nothing about the check that is meant
+     * to pass on a good one.
+     *
+     * <p>一一对应的正向半边：在没动过的 {@code /9} 样例上，投影应被报**通过**，而不只是「存在」。
+     * 少了这一条，下面四种变形可能因为与对齐无关的原因一起失败——一份每次都失败的样例，说明不了
+     * 那道本该在好数据上通过的检查。
+     */
+    @Test
+    void anAlignedRowRolesIsReportedAsPassNotMerelyPresent() {
+        EvidenceVerifier.Report report = EvidenceVerifier.verify(sample(), List.of());
+        assertEquals(List.of(EvidenceVerifier.Status.PASS), statuses(report, "rowRoles.section"),
+                () -> "the /9 sample carries rowRoles: " + report.describe());
+        assertEquals(List.of(EvidenceVerifier.Status.PASS), statuses(report, "rowRoles.order"),
+                () -> "the /9 sample's projection is aligned with its chain: " + report.describe());
+        assertEquals(List.of(EvidenceVerifier.Status.PASS), statuses(report, "rowRoles.count"),
+                () -> "the /9 sample's projection covers each row once: " + report.describe());
+    }
+
+    private static List<EvidenceVerifier.Status> statuses(EvidenceVerifier.Report report, String name) {
+        List<EvidenceVerifier.Status> statuses = new ArrayList<>();
+        for (EvidenceVerifier.Finding finding : report.findings()) {
+            if (finding.name().equals(name)) {
+                statuses.add(finding.status());
+            }
+        }
+        return statuses;
+    }
+
+    /**
+     * Each mutation must break the correspondence <em>and</em> exactly the assertions it should.
+     *
+     * <p>Pinning the exact set, rather than "something failed", is what keeps a mutation honest: a
+     * missing row trips {@code count} and {@code order}; a duplicate trips {@code unique} and
+     * {@code order}; an extra row trips all three; a reorder trips only {@code order}. If a later
+     * change made one of these silently pass an assertion it used to break, this fails.
+     *
+     * <p>每种变形都要既破坏对应关系、又破坏**恰好该破坏的那几条**。钉住确切集合而不是「有东西失败了」，
+     * 才守得住变形本身：缺行破坏 {@code count} 与 {@code order}；重复破坏 {@code unique} 与
+     * {@code order}；多行三条全破坏；换序只破坏 {@code order}。将来若有一条本该红的断言悄悄变绿，这里会红。
+     */
+    private static void assertRowRolesFail(Map<String, Object> pkg, String what, String... expected) {
         EvidenceVerifier.Report report = EvidenceVerifier.verify(pkg, List.of());
         assertFalse(report.valid(), what + " must fail");
-        assertTrue(
-                report.failures().stream().anyMatch(f -> f.name().startsWith("rowRoles")),
-                what + " must fail on the rowRoles correspondence: " + report.describe());
+        Set<String> failed = report.failures().stream()
+                .map(EvidenceVerifier.Finding::name)
+                .filter(name -> name.startsWith("rowRoles"))
+                .collect(Collectors.toCollection(TreeSet::new));
+        assertTrue(failed.contains("rowRoles.order"),
+                what + " must break the correspondence itself: " + report.describe());
+        assertEquals(new TreeSet<>(List.of(expected)), failed,
+                what + " broke a different set of rowRoles assertions than it should: " + report.describe());
     }
 
     private interface RolesMutation {

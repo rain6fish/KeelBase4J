@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -234,6 +235,95 @@ class EvidenceSamplesTest {
                 + unexpected);
     }
 
+    /**
+     * Every format the class claims to take is actually taken, and one it does not claim is refused.
+     *
+     * <p>The two tests above compare the <em>formats the samples happen to carry</em> against a copy of
+     * the verifier's private sets — a copy that would keep matching if the sets moved. This one asks
+     * the verifier itself, one format string at a time, using the claim in its own javadoc: package
+     * formats {@code /1}–{@code /10}, root formats {@code /3}, {@code /4}, {@code /6}, {@code /7}; the
+     * union of the two sets is exactly {@code /1} through {@code /10}. It is also the only place
+     * {@code /1} is exercised at all — it is accepted, and no vendored sample carries it.
+     *
+     * <p>Only the {@code format} finding is asserted: a {@code /9} document relabelled as {@code /3}
+     * fails everything else by construction, and that is not what this test is about.
+     *
+     * <p>类自称接受的格式，验证器真的接受；它没声明的，真的拒绝。上面两条测试拿**样例碰巧带的格式**去比
+     * 一份抄来的私有集合——集合挪了，那两条照样绿。这一条直接问验证器，用的是它自己 javadoc 里的声明：
+     * 包格式 {@code /1}–{@code /10}、根格式 {@code /3}、{@code /4}、{@code /6}、{@code /7}；两个集合的
+     * 并集恰好是 {@code /1} 到 {@code /10}。它也是 {@code /1} 唯一被执行到的地方——它被接受，却没有任何
+     * vendored 样例。只断言 {@code format} 这一项：把一份 {@code /9} 的文档改标成 {@code /3}，其余断言
+     * 本来就会失败，那不是本条要问的事。
+     */
+    @Test
+    void everyAcceptedFormatIsAcceptedByTheVerifierAndAnUndeclaredOneIsRefused() {
+        Object base = parse(Vectors.dir().resolve("schemas/v9/samples/evidence-package-v9.json"));
+
+        List<String> problems = new ArrayList<>();
+        for (int suffix = 1; suffix <= 10; suffix++) {
+            String format = "/" + suffix;
+            EvidenceVerifier.Report report = EvidenceVerifier.verify(withFormat(base, format), List.of());
+            if (statuses(report, "format").contains(EvidenceVerifier.Status.FAIL)) {
+                problems.add(format + " is claimed by the class but was refused: " + report.findings());
+            }
+        }
+        for (String format : List.of("/0", "/11", "/1x")) {
+            EvidenceVerifier.Report report = EvidenceVerifier.verify(withFormat(base, format), List.of());
+            if (!statuses(report, "format").contains(EvidenceVerifier.Status.FAIL)) {
+                problems.add(format + " is not claimed by the class but was accepted");
+            }
+        }
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    /**
+     * The positive half for roots: with digests that actually reproduce, a root verifies.
+     *
+     * <p>Every vendored root sample carries placeholder hashes, so {@code root.digest} and
+     * {@code root.sideAnchor} can never pass on them — that boundary is asserted above. The
+     * consequence was that <em>nothing</em> proved a correct root verifies: the only per-root assertion
+     * that had a positive case was {@code root.action}. This test takes the same sample, replaces the
+     * digest and the side-effect anchor's hash with values computed from its own content, and asks for
+     * a clean verdict. Then it changes one anchor and asks for the digest to fail — a fixture that
+     * passes cannot also be a fixture that would pass anything.
+     *
+     * <p>根的正向半边：摘要真的能复现时，根要通过。每份 vendored 根样例带的都是占位哈希，故
+     * {@code root.digest} 与 {@code root.sideAnchor} 在它们上面**不可能**通过（这条边界上面已断言）。
+     * 后果是**没有任何东西**证明过「一份正确的根能验过」——根上唯一边有正例的断言是 {@code root.action}。
+     * 本条拿同一份样例，把摘要与副作用锚的 hash 换成按它自己内容算出来的值，要求一个干净的结论；
+     * 随后再改掉一个锚，要求摘要必须失败——一份能通过的夹具，不能同时也是一份通过一切东西的夹具。
+     */
+    @Test
+    void aRootWhoseDigestsReproduceVerifiesAndThenFailsWhenAnAnchorMoves() {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> root = (Map<String, Object>) parse(Vectors.dir().resolve(ROOT_SAMPLE));
+        Map<String, Object> rootBlock = Vectors.map(root.get("root"));
+        @SuppressWarnings("unchecked")
+        List<Object> anchors = (List<Object>) rootBlock.get("anchors");
+        Map<String, Object> effect = Vectors.map(root.get("effect"));
+
+        for (Object anchor : anchors) {
+            Map<String, Object> entry = Vectors.map(anchor);
+            if ("side-effect".equals(entry.get("kind"))) {
+                entry.put("hash", EvidenceVerifier.sideAnchorHash(effect));
+            }
+        }
+        // The digest covers the anchors, so it is computed last — after the side-effect hash moved.
+        rootBlock.put("digest", EvidenceVerifier.rootDigest(anchors));
+
+        EvidenceVerifier.Report report = EvidenceVerifier.verify(root, List.of());
+        assertEquals(List.of(EvidenceVerifier.Status.PASS), statuses(report, "root.digest"),
+                () -> "the digest was computed from this root's own anchors: " + report.describe());
+        assertEquals(List.of(EvidenceVerifier.Status.PASS), statuses(report, "root.sideAnchor"),
+                () -> "the side-effect anchor was computed from this root's own effect: " + report.describe());
+        assertTrue(report.valid(), () -> "a root whose digests reproduce must verify: " + report.describe());
+
+        Vectors.map(anchors.get(0)).put("rowId", 1);
+        List<EvidenceVerifier.Status> afterMove = statuses(EvidenceVerifier.verify(root, List.of()), "root.digest");
+        assertEquals(List.of(EvidenceVerifier.Status.FAIL), afterMove,
+                "moving an anchor must change the digest it no longer matches");
+    }
+
     private static void require(Set<String> names, Path file, List<String> problems, String name) {
         if (!names.contains(name)) {
             problems.add(file + " → expected a `" + name + "` finding, got " + names);
@@ -292,6 +382,14 @@ class EvidenceSamplesTest {
                 && file.getFileName().toString().endsWith(".json")
                 && parent != null
                 && "samples".equals(parent.getFileName().toString());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object withFormat(Object base, String suffix) {
+        Map<String, Object> relabelled = new LinkedHashMap<>((Map<String, Object>) base);
+        // PREFIX already ends with the slash the suffix starts with; the format string carries it once.
+        relabelled.put("format", PREFIX + suffix.substring(1));
+        return relabelled;
     }
 
     private static String suffixOf(Object parsed) {

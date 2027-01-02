@@ -65,6 +65,11 @@ class Sm2VerifierTest {
 
             EvidenceVerifier.Report report = EvidenceVerifier.verify(pkg, List.of(HMAC_KEY), publicKeyHex);
             assertTrue(report.valid(), report::describe);
+            assertTrue(
+                    report.unchecked().stream().noneMatch(f -> f.name().equals("signature.sm2")),
+                    "with the verifier's own key the SM2 signature is checked, not left unchecked — "
+                            + "`valid` alone would also be satisfied by a run that never looked: "
+                            + report.describe());
 
             Map<String, Object> tampered = copy(pkg);
             tampered.put("exportedAt", "2026-12-31T00:00:00Z");
