@@ -10,12 +10,7 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
-## [0.1.31] - unreleased
-
-> 〔2027-01-02 说明〕本节原标头为 `## [0.1.30] - 2027-01-02`。`v0.1.30` 的 tag 被推在一个仍是
-> `0.1.30-SNAPSHOT` 的提交（`fa2e963`）上，发布任务在版本闸停住——**没有任何产物到达 Central，发布页
-> 也未生成**。该 tag 按用户裁定保留、不改写，因此 **0.1.30 这个版本号作废**，本节内容改以 `v0.1.31`
-> 发布。原文标头保留在上句引用里，不静默删除。
+## [0.1.30] - 2027-01-02
 
 **English**
 
@@ -2726,7 +2721,6 @@ application depends on.
   发布什么一直是由 **reactor** 决定的，0.1.2 的 `release.yml` 头注已按实况写明。原文保留在上。]**
 - 运行时的会话存储是 **transcript，不是 memory**：没有嵌入、没有检索、没有记忆策略。
 
-[0.1.31]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.31
 [0.1.30]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.30
 [0.1.29]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.29
 [0.1.28]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.28
