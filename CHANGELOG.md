@@ -58,6 +58,16 @@ Each version is written in two blocks — English first, then Chinese — marked
   now built from a scalar reader that keeps a number as its digits, dropping a trailing `.0`. The
   characterization test that pinned the defect is rewritten as the requirement, and a new negative
   case keeps a genuinely wrong id failing, so the widened lookup cannot become a rubber stamp.
+- **The published 0.1.28 notes said the streamed reply is forwarded "as it is written"; it is not.**
+  The tagged artifact (`ea5e8b5`) does send one frame per piece — `ChatStreamController.java:103` is
+  `delta -> sendUnlessGone(emitter, gone, "text", …)` — but `open()` (`:96`) ran the turn at `:100` on
+  the request thread and returned the emitter only afterwards, so every frame waited in Spring's
+  `earlySendAttempts` buffer and they arrived together when the turn ended. The granularity claim was
+  true and is kept; only the timing was wrong. Live delivery landed in 0.1.29 (`70613f1`). Both the
+  English and the Chinese bullets in `docs/releases/v0.1.28.md` and in this file's 0.1.28 section are
+  corrected in place. The published GitHub page reflects the correction; **the Gitee page still carries
+  the old wording** until `scripts/release-pages.sh gitee v0.1.28` is re-run with a token — that script
+  edits the page and does not move the tag.
 
 **中文**
 
@@ -93,6 +103,13 @@ Each version is written in two blocks — English first, then Chinese — marked
   `crm_task:42` 被拿去和 `crm_task:null` 比较，契约允许的根被报 `root.action` 不一致。现在期望 id
   由标量取值拼出、数字保留为它的数字形式（去掉多余的 `.0`）。原先钉住这条缺陷的 characterization
   测试改写成要求本身，另加一条反向用例守住「真正不符的 id 仍然失败」，免得取值放宽后悄悄变成橡皮图章。
+- **已发布的 0.1.28 说明写流式回复「边写边发」，这是错的。** 被 tag 住的产物（`ea5e8b5`）确实一片一帧
+  —— `ChatStreamController.java:103` 就是 `delta -> sendUnlessGone(emitter, gone, "text", …)` —— 但
+  `open()`（`:96`）在 `:100` 于请求线程上跑完整个回合才返回 emitter，于是每一帧都停在 Spring 的
+  `earlySendAttempts` 缓冲里、回合结束时一起到达。「一片一帧」为真，予以保留；错的只有时序。实时送达是
+  0.1.29（`70613f1`）才落地的。`docs/releases/v0.1.28.md` 与本文件的 0.1.28 段各两处（中英）已就地更正。
+  已发布的 GitHub 页已反映更正；**Gitee 页仍是旧措辞**，要等带令牌重跑
+  `scripts/release-pages.sh gitee v0.1.28` 才一致 —— 该脚本只改页、不动 tag。
 
 ## [0.1.29] - 2027-01-01
 
