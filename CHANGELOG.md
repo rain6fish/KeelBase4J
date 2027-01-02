@@ -10,6 +10,63 @@ by contract version; a number in this file never renames or re-versions a contra
 
 Each version is written in two blocks — English first, then Chinese — marked as such.
 
+## [0.1.30] - unreleased
+
+**English**
+
+### Added
+
+- **Every vendored evidence sample is walked by a table-driven test.** The verifier advertises the
+  package formats `/1`–`/10` and the root formats `/3`, `/4`, `/6` and `/7`, but before this test only
+  `/9` and `/10` had ever been fed a sample — the rest were accepted because the code read correctly.
+  `EvidenceSamplesTest` walks `schemas/*/samples/` for the whole tree, asserts every package sample
+  verifies, and asserts that a run with neither HMAC keys nor a trusted SM2 key never claims every
+  assertion was checked. It also pins the boundaries it relies on: the root samples carry placeholder
+  hashes, so `root.digest` and `root.sideAnchor` cannot pass on them, and the day a sample carries
+  real digests the test says so instead of quietly continuing.
+- **An evidence package or evidence root can be verified from the command line.**
+  `-Dkeelbase.evidence.verify=<path>` answers one question — does this document hold up on its own —
+  and nothing else: it does not produce a package, does not sign, does not read the database and adds
+  no route. Three outcomes, never two: `valid` means no assertion failed, not that everything was
+  checked, so the body always carries `fullyChecked` and, when that is false, the assertions left
+  alone. Exit codes follow the anchor command — `0` nothing failed, `1` at least one assertion failed
+  or the file is not JSON, `2` usage or environment — and they become process exit codes only under
+  `keelbase.evidence.exit=true`.
+
+### Fixed
+
+- **A numeric `resultId` no longer reads as a mismatch.** The contract types `action.resultId` as
+  `["number","string"]` and every vendored root carries a number, but the expected id was built with
+  a reader that answers null for anything that is not a String, so `crm_task:42` was compared against
+  `crm_task:null` and a root the contract allows was reported as `root.action` mismatched. The id is
+  now built from a scalar reader that keeps a number as its digits, dropping a trailing `.0`. The
+  characterization test that pinned the defect is rewritten as the requirement, and a new negative
+  case keeps a genuinely wrong id failing, so the widened lookup cannot become a rubber stamp.
+
+**中文**
+
+### 新增
+
+- **每一份 vendored 证据样例都被一条表驱动测试走到。** 验证器自称接受包格式 `/1`–`/10` 与证据根格式
+  `/3`、`/4`、`/6`、`/7`，但在这条测试之前，只有 `/9` 与 `/10` 真被喂过样例 —— 其余是靠「代码读起来
+  是对的」被接受的。`EvidenceSamplesTest` 走遍 `schemas/*/samples/` 整棵树，断言每份包样例都验过，
+  并断言「既没给 HMAC 密钥、也没给信任的 SM2 公钥」的那次运行绝不声称所有断言都查过。它还钉住自己依赖
+  的边界：根样例带的是占位哈希，故 `root.digest` 与 `root.sideAnchor` 在它们上面不可能通过；哪天样例
+  换成真摘要，这条测试会报出来，而不是悄悄照旧。
+- **证据包或证据根可以从命令行校验。** `-Dkeelbase.evidence.verify=<路径>` 只回答一个问题 —— 这份
+  文档自己站得住吗 —— 别的一概不做：不产出证据包、不签名、不读库、不加路由。三态结论，绝不两态：
+  `valid` 只表示没有断言失败，**不**表示全都查过，所以正文始终带 `fullyChecked`，为假时还列出被留下
+  的断言。退出码沿用锚那个命令 —— `0` 无断言失败、`1` 至少一条断言失败或文件不是 JSON、`2` 用法或
+  环境问题 —— 且只在 `keelbase.evidence.exit=true` 时变成进程退出码。
+
+### 修复
+
+- **数字 `resultId` 不再被读成不一致。** 契约把 `action.resultId` 定为 `["number","string"]`，每份
+  vendored 证据根用的正是数字，但期望 id 是用一个「非 String 一律返回 null」的取值拼出来的，于是
+  `crm_task:42` 被拿去和 `crm_task:null` 比较，契约允许的根被报 `root.action` 不一致。现在期望 id
+  由标量取值拼出、数字保留为它的数字形式（去掉多余的 `.0`）。原先钉住这条缺陷的 characterization
+  测试改写成要求本身，另加一条反向用例守住「真正不符的 id 仍然失败」，免得取值放宽后悄悄变成橡皮图章。
+
 ## [0.1.29] - 2027-01-01
 
 **English**
@@ -2615,7 +2672,14 @@ application depends on.
   发布什么一直是由 **reactor** 决定的，0.1.2 的 `release.yml` 头注已按实况写明。原文保留在上。]**
 - 运行时的会话存储是 **transcript，不是 memory**：没有嵌入、没有检索、没有记忆策略。
 
-[Unreleased]: https://github.com/rain6fish/KeelBase4J/compare/v0.1.23...HEAD
+[Unreleased]: https://github.com/rain6fish/KeelBase4J/compare/v0.1.29...HEAD
+[0.1.30]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.30
+[0.1.29]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.29
+[0.1.28]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.28
+[0.1.27]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.27
+[0.1.26]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.26
+[0.1.25]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.25
+[0.1.24]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.24
 [0.1.23]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.23
 [0.1.22]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.22
 [0.1.21]: https://github.com/rain6fish/KeelBase4J/releases/tag/v0.1.21
