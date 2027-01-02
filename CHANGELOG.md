@@ -225,7 +225,7 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 ### Fixed
 
-- **The streamed reply is forwarded piece by piece, as it is written.** `/ai/chat/stream` sent the
+- **The streamed reply is forwarded piece by piece, one frame per piece.** `/ai/chat/stream` sent the
   finished reply as exactly one `text` frame however long the turn took; the frozen `sse-event` set
   never said a turn carries one such frame, and the reference forwards the provider's pieces as they
   arrive. `ChatReplier` gains a default delta-reporting overload, so a replier that cannot stream
@@ -234,6 +234,9 @@ Each version is written in two blocks — English first, then Chinese — marked
   of `text` in the frozen order, and keeps the one-shot method for a caller that did not ask for
   pieces — the non-streaming endpoint never opens the provider's streaming route. The generated
   application carries the same classes, and the generator test now pins the grain.
+  What this release does not do is deliver them live: the turn still runs on the request thread, so
+  the frames wait in Spring's `earlySendAttempts` buffer and arrive together when it ends. `0.1.29`
+  moves the turn onto a bounded executor and returns the emitter immediately.
 
 - **A reply is kept even when the reader hangs up mid-answer.** The transcript is written after the
   replier returns, so a frame that threw while the caller was disconnecting took an already-produced
@@ -293,12 +296,14 @@ Each version is written in two blocks — English first, then Chinese — marked
 
 ### 修复
 
-- **流式回复边写边发，一片一帧。** `/ai/chat/stream` 此前把写完的回复作为恰好一帧 `text` 发出，不论
+- **流式回复逐片转发，一片一帧。** `/ai/chat/stream` 此前把写完的回复作为恰好一帧 `text` 发出，不论
   这一回合跑了多久；冻结的 `sse-event` 从未说过一个回合只带一帧，而参照实现是逐块转发供应商片段的。
   `ChatReplier` 增加默认的增量上报重载，不能流式的 replier 把整段答案作为一片交出，宿主自己的实现照常
   编译；`ChatTurnService` 在落笔之前报出已裁决的提议，`tool_start` 靠这一点保持在 `text` 之前，同时保留
   了一次性那条路给没要片段的调用方 —— 非流式端点根本不进供应商的流式路径。生成应用带着同样的类，生成器
   测试钉住了这个颗粒。
+  **本版本不实时送达**：回合仍在请求线程里跑完，帧停在 Spring 的 `earlySendAttempts` 缓冲里、结束时
+  一起到达。0.1.29 把回合移上有界执行器并让 emitter 立即返回。
 
 - **读者中途挂断时，回复仍然保留。** 会话记录是在 replier 返回之后才写的，所以调用方正在断开时一个抛出的
   帧会带走已经产出的回复 —— 若是一次写，就是谁都看不到的那个结果。流现在在第一次被拒的帧上标记自己已断、
